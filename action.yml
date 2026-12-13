@@ -1,8 +1,8 @@
 name: "Ajar watch"
-description: "Runs ajar check on this repository and opens or updates one issue when what triage, write or maintain can do changes. Reads settings only; uses the workflow's own token."
+description: "Opens one issue when what triage, write or maintain can do in your repository changes. Reads settings only."
 author: "Ajar"
 branding:
-  icon: "eye"
+  icon: "shield"
   color: "orange"
 
 inputs:

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ajar-cli"
-description = "What each GitHub role can effectively do in a repository, and the smallest role for a task. Changes settings only after you confirm."
+description = "What each GitHub role can effectively do in a repository, and the smallest role for a task."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -18,6 +18,10 @@ classifiers = [
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Security",
     "Topic :: Software Development :: Version Control :: Git",
 ]
@@ -26,8 +30,9 @@ dependencies = ["PyYAML>=6"]
 dynamic = ["version"]
 
 [project.urls]
-Homepage = "https://github.com/ajar-dev/ajar"
-Repository = "https://github.com/ajar-dev/ajar"
+Site = "https://ajar-b57eed4.deployxa.online"
+Source = "https://github.com/ajar-dev/ajar"
+Evidence = "https://github.com/ajar-dev/ajar/tree/main/docs/evidence"
 Issues = "https://github.com/ajar-dev/ajar/issues"
 Documentation = "https://github.com/ajar-dev/ajar/blob/main/docs/json-output.md"
 

@@ -3,7 +3,7 @@
   "ok": true,
   "tool": {
     "package": "ajar-cli",
-    "version": "0.2.0"
+    "version": "0.1.0"
   },
   "repository": {
     "full_name": "ajar-dev/demo-autorelease",

@@ -9,7 +9,7 @@ Before an open source maintainer gives someone access, Ajar shows what each GitH
 Windows (PowerShell):
 
 ```
-python -m pip install --user https://github.com/ajar-dev/ajar/archive/refs/heads/main.zip
+python -m pip install --user ajar-cli
 python -m ajar demo        # the check before and after the fix, from recorded data: no network, no token
 python -m ajar check OWNER/REPO    # a live read of any public repository
 ```
@@ -19,12 +19,14 @@ python -m ajar check OWNER/REPO    # a live read of any public repository
 macOS / Linux:
 
 ```
-python3 -m venv ~/.ajar && ~/.ajar/bin/pip install https://github.com/ajar-dev/ajar/archive/refs/heads/main.zip
+python3 -m venv ~/.ajar && ~/.ajar/bin/pip install ajar-cli
 ~/.ajar/bin/ajar demo      # the check before and after the fix, from recorded data: no network, no token
 ~/.ajar/bin/ajar check OWNER/REPO  # a live read of any public repository
 ```
 
-No git or pipx needed. If you use pipx: `pipx install https://github.com/ajar-dev/ajar/archive/refs/heads/main.zip`. The rest of this page writes the command as `ajar`; on Windows, write `python -m ajar` instead.
+No git or pipx needed. If you use pipx: `pipx install ajar-cli`.
+
+To install the latest code from GitHub instead of PyPI, use the zip: Windows `python -m pip install --user https://github.com/ajar-dev/ajar/archive/refs/heads/main.zip`; macOS / Linux `~/.ajar/bin/pip install https://github.com/ajar-dev/ajar/archive/refs/heads/main.zip` (after the `python3 -m venv ~/.ajar` above); pipx takes the same zip. The rest of this page writes the command as `ajar`; on Windows, write `python -m ajar` instead.
 
 A token is optional: with the GitHub CLI logged in (`gh auth login`), Ajar uses it; otherwise it uses `GITHUB_TOKEN` if set, or reads public data with no token (60 requests per hour; settings only admins can see are listed as unknown).
 
@@ -130,7 +132,7 @@ ajar undo FILE                 # revert one apply; asks you to type: undo OWNER/
 
 `ajar check` needs someone to run it. Ajar watch runs it for you and opens **one issue** when what triage, write or maintain can do changes (for example: "Write: publish a release with your secret — was NO, now YES"). With no change it does nothing. It only reads settings; it never changes them.
 
-Copy [`examples/ajar-watch.yml`](examples/ajar-watch.yml) to `.github/workflows/ajar-watch.yml`:
+Copy [`examples/ajar-watch.yml`](https://github.com/ajar-dev/ajar/blob/main/examples/ajar-watch.yml) to `.github/workflows/ajar-watch.yml`:
 
 ```yaml
 on:
@@ -178,7 +180,7 @@ Scorecard gives a repository an overall security score. Ajar answers a narrower 
 
 ## Honest limits
 
-- Unknown is the aim, not a guarantee: anything Ajar tried to read and could not is listed and treated as a risk. Some inputs are not read or not modeled at all (see "Not modeled" below), and for those Ajar can still answer "no" when the honest answer is "unknown". An outside review in 2026-12 tested 20 hypotheses of this kind; 12 were confirmed and corrected, and 3 more now answer "unknown" ([`docs/evidence/adversarial-review-2026-12.md`](docs/evidence/adversarial-review-2026-12.md)).
+- Unknown is the aim, not a guarantee: anything Ajar tried to read and could not is listed and treated as a risk. Some inputs are not read or not modeled at all (see "Not modeled" below), and for those Ajar can still answer "no" when the honest answer is "unknown". An outside review in 2026-12 tested 20 hypotheses of this kind; 12 were confirmed and corrected, and 3 more now answer "unknown" ([`docs/evidence/adversarial-review-2026-12.md`](https://github.com/ajar-dev/ajar/blob/main/docs/evidence/adversarial-review-2026-12.md)).
 - Ajar does not understand locks written as a script inside a workflow (for example, a step that checks who started the run). It only sees what GitHub itself enforces: rulesets, branch protection and environments.
 - On someone else's repository, without admin access, several reads come back as unknown (branch protection details, secret lists, Actions settings). The report marks them "needs admin to read".
 - With no token, GitHub allows 60 requests per hour. A small repository takes about 20; a large one can run out. Then the check does not stop: what it could not read is marked "API limit", stays unknown, and the report says how to read the rest (`gh auth login` or `GITHUB_TOKEN`).
@@ -203,7 +205,7 @@ Things Ajar does not read or does not calculate. An answer of "no" does not cove
 
 ## Evidence
 
-What the claims rest on, with the data and a command for each, is in [`docs/evidence/`](docs/evidence/): a test of Ajar's answers against what GitHub allowed for a second account, on two repositories, a read-only measurement of 200 public repositories (anonymized), the 3-AI panel on 40 real access requests (aggregates only), and the evidence levels from real-world to experimental.
+What the claims rest on, with the data and a command for each, is in [`docs/evidence/`](https://github.com/ajar-dev/ajar/tree/main/docs/evidence/): a test of Ajar's answers against what GitHub allowed for a second account, on two repositories, a read-only measurement of 200 public repositories (anonymized), the 3-AI panel on 40 real access requests (aggregates only), and the evidence levels from real-world to experimental.
 
 From a copy of this repository:
 
@@ -221,4 +223,4 @@ python3 docs/evidence/panel_cases_summary.py                # recount the saved 
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The fonts in `web/site/assets/fonts/` keep their own SIL Open Font License (the `OFL-*.txt` files next to them).
+MIT, see [LICENSE](https://github.com/ajar-dev/ajar/blob/main/LICENSE). The fonts in `web/site/assets/fonts/` keep their own SIL Open Font License (the `OFL-*.txt` files next to them).
