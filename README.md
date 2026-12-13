@@ -205,7 +205,7 @@ Things Ajar does not read or does not calculate. An answer of "no" does not cove
 
 ## Evidence
 
-What the claims rest on, with the data and a command for each, is in [`docs/evidence/`](https://github.com/ajar-dev/ajar/tree/main/docs/evidence/): a test of Ajar's answers against what GitHub allowed for a second account, on two repositories, a read-only measurement of 200 public repositories (anonymized), the 3-AI panel on 40 real access requests (aggregates only), and the evidence levels from real-world to experimental.
+What the claims rest on, with the data and a command for each, is in [`docs/evidence/`](https://github.com/ajar-dev/ajar/tree/main/docs/evidence/): a test of Ajar's answers against what GitHub allowed for a second account, on two repositories, a read-only measurement of 200 public repositories (anonymized), the 3-AI panel on 150 real access requests (aggregates only), and the evidence levels from real-world to experimental.
 
 From a copy of this repository:
 
