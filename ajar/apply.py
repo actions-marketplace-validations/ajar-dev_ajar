@@ -15,6 +15,7 @@ import base64
 import binascii
 import copy
 import difflib
+import json
 import re
 from datetime import datetime, timezone
 from typing import Callable
@@ -514,6 +515,102 @@ def prepare(repo: str, intent: str = DEFAULT_INTENT, get=gh_get, on_read_start=N
 
 # --- applying ------------------------------------------------------------------------------------------------
 
+# --- What Ajar wrote, in a form two reads of GitHub can be compared in. The undo only reverts an item whose
+# current state is exactly this; anything else was changed by someone after Ajar and stays as it is.
+
+def _sort_key(item) -> str:
+    return json.dumps(item, sort_keys=True, default=str)
+
+
+def ruleset_canon(data: dict) -> dict:
+    conditions = copy.deepcopy(data.get("conditions") or {})
+    ref = conditions.pop("ref_name", None) or {}
+    return {"name": data.get("name"), "target": data.get("target"), "enforcement": data.get("enforcement"),
+            "include": sorted(ref.get("include") or []), "exclude": sorted(ref.get("exclude") or []),
+            "other_conditions": conditions,
+            "rules": sorted(({"type": r.get("type"), "parameters": copy.deepcopy(r.get("parameters") or {})}
+                             for r in data.get("rules") or []), key=_sort_key),
+            "bypass": sorted(({"actor_id": a.get("actor_id"), "actor_type": a.get("actor_type"),
+                               "bypass_mode": a.get("bypass_mode")} for a in data.get("bypass_actors") or []),
+                             key=_sort_key)}
+
+
+def env_canon(body: dict) -> dict:
+    policy = body.get("deployment_branch_policy")
+    return {"wait_timer": body.get("wait_timer") or 0, "prevent_self_review": bool(body.get("prevent_self_review")),
+            "reviewers": sorted(([r.get("type"), r.get("id")] for r in body.get("reviewers") or []), key=_sort_key),
+            "branch_policy": None if policy is None else [bool(policy.get("protected_branches")),
+                                                           bool(policy.get("custom_branch_policies"))],
+            "can_admins_bypass": bool(body.get("can_admins_bypass", True))}
+
+
+def _written_ruleset(step: dict, result: ApiResult) -> dict:
+    """What GitHub says it stored (the answer to the write), or, failing that, what was sent."""
+    data = result.data if isinstance(result.data, dict) and "rules" in result.data and "conditions" in result.data else None
+    return ruleset_canon(data or step["body"])
+
+
+def _written_environment(step: dict, result: ApiResult) -> dict:
+    data = result.data if isinstance(result.data, dict) and "protection_rules" in result.data else None
+    return env_canon(environment_body(data) if data else step["body"])
+
+
+def _actors_text(actors: list[dict]) -> str:
+    return "; ".join(f"{a['actor_type']} {a['actor_id']} ({a['bypass_mode']})" for a in actors) or "none"
+
+
+def _rules_text(rules: list[dict]) -> str:
+    return ", ".join(sorted(str(r["type"]) for r in rules)) or "none"
+
+
+def describe_ruleset(canon: dict) -> str:
+    return (f"enforcement {canon['enforcement']}; {canon['target']} refs {', '.join(canon['include']) or 'none'}"
+            + (f" except {', '.join(canon['exclude'])}" if canon["exclude"] else "")
+            + f"; rules: {_rules_text(canon['rules'])}; bypass: {_actors_text(canon['bypass'])}")
+
+
+def ruleset_differences(now: dict, wrote: dict) -> list[str]:
+    out = []
+    for field in ("name", "target", "enforcement"):
+        if now[field] != wrote[field]:
+            out.append(f"{field} is now {now[field]}, Ajar wrote {wrote[field]}")
+    if (now["include"], now["exclude"], now["other_conditions"]) != (wrote["include"], wrote["exclude"], wrote["other_conditions"]):
+        out.append(f"the refs it covers are now {', '.join(now['include']) or 'none'}, Ajar wrote "
+                   f"{', '.join(wrote['include']) or 'none'}")
+    if now["rules"] != wrote["rules"]:
+        same_types = _rules_text(now["rules"]) == _rules_text(wrote["rules"])
+        out.append("the settings of its rules differ" if same_types else
+                   f"its rules are now {_rules_text(now['rules'])}, Ajar wrote {_rules_text(wrote['rules'])}")
+    if now["bypass"] != wrote["bypass"]:
+        out.append(f"bypass is now {_actors_text(now['bypass'])}, Ajar wrote {_actors_text(wrote['bypass'])}")
+    return out
+
+
+def _reviewers_text(reviewers: list) -> str:
+    return ", ".join(f"{t} {i}" for t, i in reviewers) or "none"
+
+
+def describe_environment(canon: dict) -> str:
+    policy = canon["branch_policy"]
+    where = ("any branch or tag" if policy is None else "protected branches only" if policy[0]
+             else "selected branches and tags")
+    return (f"required reviewers: {_reviewers_text(canon['reviewers'])}; self-review "
+            f"{'prevented' if canon['prevent_self_review'] else 'allowed'}; wait {canon['wait_timer']} min; "
+            f"deploys from: {where}; admins {'can' if canon['can_admins_bypass'] else 'cannot'} bypass")
+
+
+def environment_differences(now: dict, wrote: dict) -> list[str]:
+    out = []
+    if now["reviewers"] != wrote["reviewers"]:
+        out.append(f"required reviewers are now {_reviewers_text(now['reviewers'])}, "
+                   f"Ajar wrote {_reviewers_text(wrote['reviewers'])}")
+    for field, label in (("prevent_self_review", "self-review prevention"), ("wait_timer", "the wait timer"),
+                         ("branch_policy", "where it may deploy from"), ("can_admins_bypass", "the admin bypass")):
+        if now[field] != wrote[field]:
+            out.append(f"{label} is now {now[field]}, Ajar wrote {wrote[field]}")
+    return out
+
+
 def new_record(plan: dict) -> dict:
     return {"format": UNDO_FORMAT, "version": UNDO_VERSION, "repo": plan["repo"], "created_at": _now(),
             "actions": [], "failed": None, "complete": False, "undone_at": None}
@@ -528,11 +625,13 @@ def _action_for(step: dict, result: ApiResult) -> dict:
             action.update(change="created", ruleset_id=data.get("id"))
         else:
             action.update(change="updated", ruleset_id=step["ruleset_id"], previous=step["previous"])
+        action["written"] = _written_ruleset(step, result)
     elif kind == "move_secrets_to_environment":
         action = {"type": "environment", "item": kind, "name": step["environment"],
                   "change": "created" if step["action"] == "create" else "updated"}
         if step["action"] == "update":
             action["previous"] = step["previous"]
+        action["written"] = _written_environment(step, result)
     else:
         action = {"type": "immutable_releases", "item": kind, "change": "enabled", "previous": {"enabled": False}}
     action["undone"] = False
@@ -569,52 +668,114 @@ def _unexpected_failure(item: str, endpoint: str, result: ApiResult) -> dict:
             "at": _now(), "uncertain": True, "unexpected": True}
 
 
-def execute(record: dict, steps: list[dict], send: Callable[..., ApiResult], persist: Callable[[dict], None]) -> dict:
+def _changed(step: dict, reason: str) -> dict:
+    return {"item": step["id"], "endpoint": f"{step['method']} /{step['path']}", "status": None, "error": reason,
+            "at": _now(), "uncertain": False, "changed": True}
+
+
+def _still_as_planned(step: dict, get) -> str | None:
+    """Read the target again, right before writing it. None: it is as the plan saw it. Otherwise why not."""
+    repo_base = "/".join(step["path"].split("/")[:3])  # repos/OWNER/REPO
+    if step["id"] in ("default_branch_ruleset", "tag_ruleset"):
+        if step["action"] == "create":
+            listed = get(f"{repo_base}/rulesets?per_page=100", paginate=True)
+            if not listed.ok or not isinstance(listed.data, list):
+                return "the rulesets could not be read again"
+            if any(r.get("name") == step["body"]["name"] and r.get("source_type") in (None, "Repository")
+                   for r in listed.data):
+                return f'a ruleset named "{step["body"]["name"]}" exists now'
+            return None
+        detail = get(step["path"])
+        if not detail.ok or not isinstance(detail.data, dict):
+            return f'ruleset "{step["body"]["name"]}" could not be read again'
+        if ruleset_canon(_ruleset_restore_body(detail.data)) != ruleset_canon(step["previous"]):
+            return f'ruleset "{step["body"]["name"]}" was changed after the plan was read'
+        return None
+    if step["id"] == "move_secrets_to_environment":
+        current = get(step["path"])
+        if step["action"] == "create":
+            if current.status == 404:
+                return None
+            return (f'environment "{step["environment"]}" exists now' if current.ok
+                    else f'environment "{step["environment"]}" could not be read again')
+        if not current.ok or not isinstance(current.data, dict):
+            return f'environment "{step["environment"]}" could not be read again'
+        if env_canon(environment_body(current.data)) != env_canon(step["previous"]):
+            return f'environment "{step["environment"]}" was changed after the plan was read'
+        return None
+    current = get(step["path"])
+    if not current.ok or not isinstance(current.data, dict):
+        return "immutable releases could not be read again"
+    return None if current.data.get("enabled") is False else "immutable releases changed after the plan was read"
+
+
+def execute(record: dict, steps: list[dict], send: Callable[..., ApiResult], persist: Callable[[dict], None],
+            get=gh_get) -> dict:
     """Send `steps` in order, stopping at the first failure. `persist(record)` runs after every change.
 
-    `send` must already be guarded (see `sender`). Returns the record.
+    `send` must already be guarded (see `sender`). Before each write the target is read again: if it is no
+    longer as the plan saw it (someone changed it since the confirmation), nothing more is sent. Ctrl-C while a
+    call is in flight is recorded as uncertain before it propagates. Returns the record.
     """
-    for step in steps:
-        try:
-            result = send(step["method"], step["path"], step["body"])
-        except WriteRefused as refused:
-            result = ApiResult(f"{step['method']} /{step['path']}", False, error=str(refused), kind="refused")
-        if not result.ok:
-            # With no HTTP status (a timeout, for example) the call may still have gone through on GitHub.
-            record["failed"] = {"item": step["id"], "endpoint": f"{step['method']} /{step['path']}",
-                                "status": result.status, "error": result.error, "at": _now(),
-                                "uncertain": result.status is None and result.kind != "refused"}
-            persist(record)
-            return record
-        if not _expected_response(step, result):
-            record["failed"] = _unexpected_failure(step["id"], f"{step['method']} /{step['path']}", result)
-            persist(record)
-            return record
-        record["actions"].append(_action_for(step, result))
-        persist(record)
-        for policy in step.get("policies") or []:
-            path = f"{step['path']}/deployment-branch-policies"
+    sending, item = None, "apply"
+    try:
+        for step in steps:
+            item = step["id"]
+            reason = _still_as_planned(step, get)
+            if reason:
+                record["failed"] = _changed(step, reason)
+                persist(record)
+                return record
+            sending = f"{step['method']} /{step['path']}"
             try:
-                result = send("POST", path, policy)
+                result = send(step["method"], step["path"], step["body"])
             except WriteRefused as refused:
-                result = ApiResult(f"POST /{path}", False, error=str(refused), kind="refused")
+                result = ApiResult(f"{step['method']} /{step['path']}", False, error=str(refused), kind="refused")
             if not result.ok:
-                record["failed"] = {"item": "environment_branch_policy", "endpoint": f"POST /{path}",
+                # With no HTTP status (a timeout, for example) the call may still have gone through on GitHub.
+                record["failed"] = {"item": step["id"], "endpoint": f"{step['method']} /{step['path']}",
                                     "status": result.status, "error": result.error, "at": _now(),
                                     "uncertain": result.status is None and result.kind != "refused"}
                 persist(record)
                 return record
-            data = result.data if isinstance(result.data, dict) else {}
-            if not _success(result) or not _is_id(data.get("id")):
-                record["failed"] = _unexpected_failure("environment_branch_policy", f"POST /{path}", result)
+            if not _expected_response(step, result):
+                record["failed"] = _unexpected_failure(step["id"], f"{step['method']} /{step['path']}", result)
                 persist(record)
                 return record
-            record["actions"].append({"type": "deployment_policy", "item": step["id"], "environment": step["environment"],
-                                      "name": policy["name"], "policy_type": policy["type"],
-                                      "policy_id": data.get("id"),
-                                      "environment_change": "created" if step["action"] == "create" else "updated",
-                                      "undone": False})
+            record["actions"].append(_action_for(step, result))
             persist(record)
+            for policy in step.get("policies") or []:
+                path = f"{step['path']}/deployment-branch-policies"
+                sending = f"POST /{path}"
+                try:
+                    result = send("POST", path, policy)
+                except WriteRefused as refused:
+                    result = ApiResult(f"POST /{path}", False, error=str(refused), kind="refused")
+                if not result.ok:
+                    record["failed"] = {"item": "environment_branch_policy", "endpoint": f"POST /{path}",
+                                        "status": result.status, "error": result.error, "at": _now(),
+                                        "uncertain": result.status is None and result.kind != "refused"}
+                    persist(record)
+                    return record
+                data = result.data if isinstance(result.data, dict) else {}
+                if not _success(result) or not _is_id(data.get("id")):
+                    record["failed"] = _unexpected_failure("environment_branch_policy", f"POST /{path}", result)
+                    persist(record)
+                    return record
+                record["actions"].append({"type": "deployment_policy", "item": step["id"],
+                                          "environment": step["environment"], "name": policy["name"],
+                                          "policy_type": policy["type"], "policy_id": data.get("id"),
+                                          "environment_change": "created" if step["action"] == "create" else "updated",
+                                          "undone": False})
+                persist(record)
+            sending = None
+    except KeyboardInterrupt:
+        # The call in flight may or may not have gone through: record it as uncertain, then let it propagate.
+        record["failed"] = {"item": item, "endpoint": sending or "between two calls",
+                            "status": None, "error": "interrupted (Ctrl-C)", "at": _now(),
+                            "uncertain": sending is not None, "interrupted": True}
+        persist(record)
+        raise
     return record
 
 
@@ -680,6 +841,85 @@ class BadUndoFile(ValueError):
     pass
 
 
+RULESET_BODY_KEYS = {"name", "target", "enforcement", "conditions", "rules", "bypass_actors"}
+ACTOR_TYPES = {"RepositoryRole", "Team", "Integration", "OrganizationAdmin", "DeployKey"}
+BYPASS_MODES = {"always", "pull_request", "exempt"}
+ENV_BODY_KEYS = {"wait_timer", "prevent_self_review", "reviewers", "deployment_branch_policy", "can_admins_bypass"}
+
+
+def _strings(value) -> bool:
+    return isinstance(value, list) and all(isinstance(v, str) for v in value)
+
+
+def _validate_ruleset_body(body, name: str) -> None:
+    """`previous` is sent back as the body of a PUT: it has to be the shape Ajar writes there (a ruleset read
+    from GitHub: the six settings, no more), and the name of the ruleset the action is about."""
+    bad = BadUndoFile("the undo file holds settings for a ruleset that are not in the form Ajar writes")
+    if not isinstance(body, dict) or set(body) != RULESET_BODY_KEYS or body["name"] != name:
+        raise bad
+    if body["target"] not in ("branch", "tag", "push") or body["enforcement"] not in ("active", "disabled", "evaluate"):
+        raise bad
+    conditions = body["conditions"]
+    if not isinstance(conditions, dict) or not set(conditions) <= {"ref_name"}:
+        raise bad
+    ref = conditions.get("ref_name")
+    if ref is not None and (not isinstance(ref, dict) or not set(ref) <= {"include", "exclude"}
+                            or not all(_strings(v) for v in ref.values())):
+        raise bad
+    if not isinstance(body["rules"], list) or not all(
+            isinstance(r, dict) and isinstance(r.get("type"), str) and set(r) <= {"type", "parameters"}
+            and isinstance(r.get("parameters", {}), dict) for r in body["rules"]):
+        raise bad
+    actors = body["bypass_actors"]
+    if not isinstance(actors, list) or not all(
+            isinstance(a, dict) and set(a) <= {"actor_id", "actor_type", "bypass_mode"}
+            and (a.get("actor_id") is None or _is_id(a["actor_id"]))
+            and a.get("actor_type") in ACTOR_TYPES and a.get("bypass_mode") in BYPASS_MODES for a in actors):
+        raise bad
+
+
+def _validate_environment_body(body) -> None:
+    bad = BadUndoFile("the undo file holds settings for an environment that are not in the form Ajar writes")
+    if not isinstance(body, dict) or set(body) != ENV_BODY_KEYS:
+        raise bad
+    if not _is_id(body["wait_timer"]) or not 0 <= body["wait_timer"] <= 43200:
+        raise bad
+    if not isinstance(body["prevent_self_review"], bool) or not isinstance(body["can_admins_bypass"], bool):
+        raise bad
+    reviewers = body["reviewers"]
+    if reviewers is not None and (not isinstance(reviewers, list) or len(reviewers) > MAX_REVIEWERS or not all(
+            isinstance(r, dict) and set(r) == {"type", "id"} and r["type"] in ("User", "Team") and _is_id(r["id"])
+            for r in reviewers)):
+        raise bad
+    policy = body["deployment_branch_policy"]
+    if policy is not None and (not isinstance(policy, dict) or set(policy) != {"protected_branches", "custom_branch_policies"}
+                               or not all(isinstance(v, bool) for v in policy.values())):
+        raise bad
+
+
+def _validate_written(action: dict) -> None:
+    if "written" in action and not isinstance(action["written"], dict):
+        raise BadUndoFile("the undo file has a record of what was written that Ajar cannot read")
+
+
+def _validate_ruleset_action(action: dict) -> None:
+    if action.get("change") not in ("created", "updated"):
+        raise BadUndoFile("the undo file has a ruleset change Ajar does not know")
+    if action.get("ruleset_id") is not None and not _is_id(action["ruleset_id"]):
+        raise BadUndoFile("the undo file has a ruleset id that is not a number")
+    if action["change"] == "updated":
+        _validate_ruleset_body(action.get("previous"), action["name"])
+    _validate_written(action)
+
+
+def _validate_environment_action(action: dict) -> None:
+    if action.get("change") not in ("created", "updated"):
+        raise BadUndoFile("the undo file has an environment change Ajar does not know")
+    if action["change"] == "updated":
+        _validate_environment_body(action.get("previous"))
+    _validate_written(action)
+
+
 def validate_record(data) -> dict:
     if not isinstance(data, dict) or data.get("format") != UNDO_FORMAT or data.get("version") != UNDO_VERSION:
         raise BadUndoFile("this is not an Ajar undo file")
@@ -693,8 +933,12 @@ def validate_record(data) -> dict:
             raise BadUndoFile("the undo file has an action Ajar does not know")
         if action["type"] == "ruleset" and not str(action.get("name", "")).startswith(PREFIX):
             raise BadUndoFile("the undo file names a ruleset Ajar would not have created")
+        if action["type"] == "ruleset":
+            _validate_ruleset_action(action)
         if action["type"] == "environment" and action.get("name") != ENVIRONMENT:
             raise BadUndoFile("the undo file names an environment Ajar would not have created")
+        if action["type"] == "environment":
+            _validate_environment_action(action)
         if action["type"] == "deployment_policy" and (
                 action.get("environment") != ENVIRONMENT or action.get("policy_type") not in ("branch", "tag")
                 or action.get("environment_change") not in ("created", "updated")
@@ -743,97 +987,150 @@ def _find_policy(env_path, action, get):
     return current.data, None
 
 
+LEGACY = ("this undo file was written by an older Ajar and does not say what was written, so Ajar cannot "
+          "tell whether someone changed it since; it leaves it alone")
+
+
+def _env_extras(path, record, with_env, get) -> list[str]:
+    """Why an environment Ajar created cannot simply be deleted: what it holds that Ajar did not put there."""
+    reasons = []
+    for noun, tail, key in (("secrets", "secrets", "secrets"), ("variables", "variables", "variables")):
+        listed = get(f"{path}/{tail}?per_page=100", paginate=True)
+        count = ((listed.data or {}).get("total_count", len((listed.data or {}).get(key) or []))
+                 if listed.ok and isinstance(listed.data, dict) and key in listed.data else None)
+        if count is None:
+            reasons.append(f"may hold {noun} (they could not be listed)")
+        elif count > 0:
+            reasons.append(f"holds {noun} now")
+    listed = get(f"{path}/deployment-branch-policies?per_page=100", paginate=True)
+    if not listed.ok or not isinstance(listed.data, dict):
+        reasons.append("has branch and tag rules that could not be read")
+    else:
+        ours = {(record["actions"][i]["name"], record["actions"][i]["policy_type"]) for i in with_env}
+        have = {(p.get("name"), p.get("type") or "branch") for p in listed.data.get("branch_policies") or []}
+        if have - ours:
+            reasons.append("has branch or tag rules Ajar did not add")
+    return reasons
+
+
+def _decide(record: dict, index: int, get, with_env: list[int]):
+    """What to do about one action of the record, from the state GitHub has now: ("step", step), ("note", note)
+    or None (nothing to say). An item is reverted only if it is exactly what Ajar wrote."""
+    repo = record["repo"]
+    action = record["actions"][index]
+    if action["type"] == "deployment_policy":
+        if action["environment_change"] == "created":
+            return None
+        env_path = f"repos/{repo}/environments/{quote(action['environment'], safe='')}"
+        label = f'{action["policy_type"]} rule "{action["name"]}" of environment "{action["environment"]}"'
+        policy, why = _find_policy(env_path, action, get)
+        if policy is None:
+            return "note", {"index": index, "text": f"{label}: {why}; nothing to do", "done": why == "already gone"}
+        if policy.get("name") != action["name"] or (policy.get("type") or "branch") != action["policy_type"]:
+            return "note", {"index": index, "done": False, "text": f"{label} was changed since; Ajar leaves it alone"}
+        return "step", {"index": index, "method": "DELETE", "body": None,
+                        "path": f"{env_path}/deployment-branch-policies/{policy['id']}",
+                        "what": f"remove the {label} (added by Ajar)"}
+    if action["type"] == "ruleset":
+        detail, why = _find_ruleset(repo, action, get)
+        if detail is None:
+            return "note", {"index": index, "text": f'ruleset "{action["name"]}": {why}; nothing to do',
+                            "done": why == "already gone"}
+        if detail.get("name") != action["name"]:
+            return "note", {"index": index, "done": False,
+                            "text": f'ruleset "{action["name"]}" was renamed since; Ajar leaves it alone'}
+        if "written" not in action:
+            return "note", {"index": index, "done": False, "text": f'ruleset "{action["name"]}": {LEGACY}'}
+        differences = ruleset_differences(ruleset_canon(detail), action["written"])
+        if differences:
+            return "note", {"index": index, "done": False,
+                            "text": f'ruleset "{action["name"]}" was changed since Ajar wrote it ('
+                                    + "; ".join(differences) + "); Ajar leaves it as it is"}
+        path = f"repos/{repo}/rulesets/{detail['id']}"
+        if action["change"] == "created":
+            return "step", {"index": index, "method": "DELETE", "path": path, "body": None,
+                            "what": f'delete ruleset "{action["name"]}" (created by Ajar)'}
+        return "step", {"index": index, "method": "PUT", "path": path, "body": action["previous"],
+                        "what": f'put back the previous settings of ruleset "{action["name"]}"',
+                        "sets": describe_ruleset(ruleset_canon(action["previous"]))}
+    if action["type"] == "environment":
+        path = f"repos/{repo}/environments/{quote(action['name'], safe='')}"
+        current = get(path)
+        if current.status == 404:
+            return "note", {"index": index, "done": True, "also": with_env if action["change"] == "created" else [],
+                            "text": f'environment "{action["name"]}": already gone; nothing to do'}
+        if not current.ok or not isinstance(current.data, dict):
+            return "note", {"index": index, "done": False,
+                            "text": f'environment "{action["name"]}" could not be read; left as it is'}
+        if "written" not in action:
+            return "note", {"index": index, "done": False, "text": f'environment "{action["name"]}": {LEGACY}'}
+        differences = environment_differences(env_canon(environment_body(current.data)), action["written"])
+        if differences:
+            kept = ("; it stays as it is, with its rules. Delete it in Settings > Environments if you want it gone"
+                    if action["change"] == "created" else "; Ajar leaves it as it is")
+            return "note", {"index": index, "done": False,
+                            "text": f'environment "{action["name"]}" was changed since Ajar wrote it ('
+                                    + "; ".join(differences) + ")" + kept}
+        if action["change"] == "updated":
+            return "step", {"index": index, "method": "PUT", "path": path, "body": action["previous"],
+                            "what": f'put back the previous reviewers and rules of environment "{action["name"]}"',
+                            "sets": describe_environment(env_canon(action["previous"]))}
+        reasons = _env_extras(path, record, with_env, get)
+        if reasons:
+            return "note", {"index": index, "done": False,
+                            "text": f'environment "{action["name"]}" {"; ".join(reasons)}, which Ajar did not '
+                                    "put there; it stays as it is, with its reviewer and branch and tag rules. "
+                                    "Delete it in Settings > Environments if you want it gone"}
+        return "step", {"index": index, "method": "DELETE", "path": path, "body": None, "also": with_env,
+                        "what": f'delete environment "{action["name"]}" (created by Ajar, holds no secrets or '
+                                "variables; its branch and tag rules go with it)"}
+    path = f"repos/{repo}/immutable-releases"
+    current = get(path)
+    if current.ok and isinstance(current.data, dict) and current.data.get("enabled") is False:
+        return "note", {"index": index, "done": True, "text": "immutable releases: already off; nothing to do"}
+    return "step", {"index": index, "method": "DELETE", "path": path, "body": None, "warning": True,
+                    "what": "turn off immutable releases. Releases published while it was on stay immutable"}
+
+
+def _with_env(record: dict) -> list[int]:
+    """Rules added to an environment Ajar created go with it: deleted together, or kept together if it stays."""
+    return [i for i, a in enumerate(record["actions"])
+            if a["type"] == "deployment_policy" and a["environment_change"] == "created" and not a.get("undone")]
+
+
 def plan_undo(record: dict, get=gh_get) -> dict:
     """Read the current state of everything in the record and decide what to send. Sends nothing."""
-    repo = record["repo"]
     steps, notes = [], []
-    # Rules added to an environment Ajar created go with it: deleted together, or kept together if it stays.
-    with_env = [i for i, a in enumerate(record["actions"])
-                if a["type"] == "deployment_policy" and a["environment_change"] == "created" and not a.get("undone")]
+    with_env = _with_env(record)
     for index in reversed(range(len(record["actions"]))):
-        action = record["actions"][index]
-        if action.get("undone"):
+        if record["actions"][index].get("undone"):
             continue
-        if action["type"] == "deployment_policy":
-            if action["environment_change"] == "created":
-                continue
-            env_path = f"repos/{repo}/environments/{quote(action['environment'], safe='')}"
-            label = f'{action["policy_type"]} rule "{action["name"]}" of environment "{action["environment"]}"'
-            policy, why = _find_policy(env_path, action, get)
-            if policy is None:
-                notes.append({"index": index, "text": f"{label}: {why}; nothing to do", "done": why == "already gone"})
-                continue
-            if policy.get("name") != action["name"] or (policy.get("type") or "branch") != action["policy_type"]:
-                notes.append({"index": index, "done": False, "text": f"{label} was changed since; Ajar leaves it alone"})
-                continue
-            steps.append({"index": index, "method": "DELETE", "body": None,
-                          "path": f"{env_path}/deployment-branch-policies/{policy['id']}",
-                          "what": f"remove the {label} (added by Ajar)"})
-            continue
-        if action["type"] == "ruleset":
-            detail, why = _find_ruleset(repo, action, get)
-            if detail is None:
-                notes.append({"index": index, "text": f'ruleset "{action["name"]}": {why}; nothing to do',
-                              "done": why == "already gone"})
-                continue
-            if detail.get("name") != action["name"]:
-                notes.append({"index": index, "done": False,
-                              "text": f'ruleset "{action["name"]}" was renamed since; Ajar leaves it alone'})
-                continue
-            path = f"repos/{repo}/rulesets/{detail['id']}"
-            if action["change"] == "created":
-                steps.append({"index": index, "method": "DELETE", "path": path, "body": None,
-                              "what": f'delete ruleset "{action["name"]}" (created by Ajar)'})
-            else:
-                steps.append({"index": index, "method": "PUT", "path": path, "body": action["previous"],
-                              "what": f'put back the previous settings of ruleset "{action["name"]}"'})
-        elif action["type"] == "environment":
-            path = f"repos/{repo}/environments/{quote(action['name'], safe='')}"
-            current = get(path)
-            if current.status == 404:
-                notes.append({"index": index, "done": True, "also": with_env if action["change"] == "created" else [],
-                              "text": f'environment "{action["name"]}": already gone; nothing to do'})
-                continue
-            if not current.ok:
-                notes.append({"index": index, "done": False,
-                              "text": f'environment "{action["name"]}" could not be read; left as it is'})
-                continue
-            if action["change"] == "updated":
-                steps.append({"index": index, "method": "PUT", "path": path, "body": action["previous"],
-                              "what": f'put back the previous reviewers and rules of environment "{action["name"]}"'})
-                continue
-            secrets = get(f"{path}/secrets?per_page=100", paginate=True)
-            count = (secrets.data or {}).get("total_count", len((secrets.data or {}).get("secrets") or [])) \
-                if secrets.ok and isinstance(secrets.data, dict) else None
-            if count is None or count > 0:
-                held = "holds secrets now" if count else "may hold secrets (they could not be listed)"
-                notes.append({"index": index, "done": False,
-                              "text": f'environment "{action["name"]}" {held}, which Ajar did not create; it stays '
-                                      "as it is, with its reviewer and branch and tag rules. Delete it in "
-                                      "Settings > Environments if you want it gone"})
-                continue
-            steps.append({"index": index, "method": "DELETE", "path": path, "body": None, "also": with_env,
-                          "what": f'delete environment "{action["name"]}" (created by Ajar, holds no secrets; '
-                                  "its branch and tag rules go with it)"})
-        else:
-            path = f"repos/{repo}/immutable-releases"
-            current = get(path)
-            if current.ok and isinstance(current.data, dict) and current.data.get("enabled") is False:
-                notes.append({"index": index, "done": True, "text": "immutable releases: already off; nothing to do"})
-                continue
-            steps.append({"index": index, "method": "DELETE", "path": path, "body": None, "warning": True,
-                          "what": "turn off immutable releases. Releases published while it was on stay immutable"})
-    return {"repo": repo, "steps": steps, "notes": notes}
+        decided = _decide(record, index, get, with_env)
+        if decided is not None:
+            (steps if decided[0] == "step" else notes).append(decided[1])
+    return {"repo": record["repo"], "steps": steps, "notes": notes}
 
 
-def execute_undo(record: dict, undo: dict, send, persist) -> dict:
-    """Send the undo steps in order, stopping at the first failure; mark each action as it is undone."""
+def execute_undo(record: dict, undo: dict, send, persist, get=gh_get) -> dict:
+    """Send the undo steps in order, stopping at the first failure; mark each action as it is undone.
+
+    Each step is decided again from what GitHub shows right before it is sent: if the item changed (or got
+    something new, like a secret) since the plan was shown, it is skipped and listed in `undo_skipped`."""
     for note in undo["notes"]:
         if note["done"]:
             for index in [note["index"], *note.get("also", [])]:
                 record["actions"][index]["undone"] = True
     record["undo_failed"] = None
+    record["undo_skipped"] = []
+    with_env = _with_env(record)
     for step in undo["steps"]:
+        decided = _decide(record, step["index"], get, with_env)
+        if decided is None or decided[0] != "step" or any(
+                decided[1][key] != step[key] for key in ("method", "path", "body")):
+            text = decided[1]["text"] if decided and decided[0] == "note" else \
+                f"{step['what']}: it changed since the plan was shown"
+            record["undo_skipped"].append({"index": step["index"], "text": text})
+            continue
         try:
             result = send(step["method"], step["path"], step["body"])
         except WriteRefused as refused:

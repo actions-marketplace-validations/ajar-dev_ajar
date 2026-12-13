@@ -43,6 +43,7 @@ class FakeGitHub:
         self.static[meta_key]["body"]["permissions"] = {"admin": admin, "maintain": True, "push": True,
                                                         "triage": True, "pull": True}
         self.rulesets, self.envs, self.env_secrets, self.policies = {}, {}, {}, {}
+        self.env_variables = {}
         self.immutable = immutable
         self.writes, self.reads = [], []
         self.fail = fail or (lambda method, path, count: False)
@@ -128,6 +129,9 @@ class FakeGitHub:
             if tail == "secrets":
                 names = self.env_secrets.get(name, [])
                 return 200, {"total_count": len(names), "secrets": [{"name": n} for n in names]}
+            if tail == "variables":
+                names = self.env_variables.get(name, [])
+                return 200, {"total_count": len(names), "variables": [{"name": n, "value": "v"} for n in names]}
             if tail == "deployment-branch-policies":
                 listed = list(copy.deepcopy(self.policies.get(name, {})).values())
                 return 200, {"total_count": len(listed), "branch_policies": listed}

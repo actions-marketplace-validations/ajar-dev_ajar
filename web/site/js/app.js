@@ -106,6 +106,8 @@ function checkError(kind, status) {
     invalid_repository: 'Use a repository as owner/repo.',
     invalid_intent: 'The analysis server did not accept this request. No access conclusion was drawn.',
     too_many_requests: 'Too many checks in the last minute. Wait a minute and try again; no access conclusion was drawn.',
+    ip_quota: 'This address has used its share of the checks for now. Try again later; no access conclusion was drawn.',
+    ip_busy: 'You already have checks running. Wait for them to finish; no access conclusion was drawn.',
     server_busy: 'The analysis server is busy with other checks. Try again in a minute; no access conclusion was drawn.',
     job_lost: 'This check was lost: the server restarted or the result expired. Start it again; no access conclusion was drawn.',
     busy: 'The analysis server reached its hourly check limit. Try again later; no access conclusion was drawn.',

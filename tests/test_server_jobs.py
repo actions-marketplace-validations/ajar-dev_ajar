@@ -188,8 +188,11 @@ class JobTests(unittest.TestCase):
 
     def test_only_a_few_checks_read_github_at_once_and_the_others_wait_their_turn(self):
         gate = Gate()
-        client = self.client(self.make(gate, max_jobs=10, ip_limit=100))
-        jobs = [self.start(client, f"/api/check?repo=acme-demo/r{n}&intent=prepare-release") for n in range(7)]
+        app = self.make(gate, max_jobs=10, ip_limit=100)
+        # one address may hold only server.MAX_JOBS_PER_IP unfinished jobs: ask from several addresses
+        jobs = [self.start(self.client(app, f"203.0.113.{n + 10}"), f"/api/check?repo=acme-demo/r{n}&intent=prepare-release")
+                for n in range(7)]
+        client = self.client(app)
         until(lambda: gate.inside == server.MAX_PARALLEL)
         time.sleep(0.05)
         self.assertEqual(gate.inside, server.MAX_PARALLEL)

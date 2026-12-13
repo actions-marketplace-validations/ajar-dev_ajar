@@ -168,13 +168,26 @@ def _run_apply(args) -> int:
         print("Cancelled. Nothing was changed.")
         return ap.EXIT_CANCELLED
     send = ap.sender(args.repo)
-    undo_file = UndoFile.new(args.repo)
+    try:
+        undo_file = UndoFile.new(args.repo)
+    except OSError as exc:
+        print(sanitize(f"Cannot keep the undo file safely: {exc}. Nothing was changed."), file=sys.stderr)
+        return EXIT_USAGE
     undo_cmd = f"{prog} undo {display(undo_file.path)}"
-    record = ap.execute(ap.new_record(plan), plan["steps"], send, undo_file.save)
+    record = ap.new_record(plan)
+    try:
+        record = ap.execute(record, plan["steps"], send, undo_file.save)
+    except KeyboardInterrupt:
+        print("\n" + "\n".join(render_failure(record, display(undo_file.path), prog)))
+        return 130
     if not record["failed"] and plan["immutable"]:
         print(f"\n{IMMUTABLE_WARNING}")
         if _ask(immutable_prompt()) == ap.IMMUTABLE_CONFIRM:
-            record = ap.execute(record, [plan["immutable"]], send, undo_file.save)
+            try:
+                record = ap.execute(record, [plan["immutable"]], send, undo_file.save)
+            except KeyboardInterrupt:
+                print("\n" + "\n".join(render_failure(record, display(undo_file.path), prog)))
+                return 130
         else:
             print("Immutable releases left off; the rest stays applied.")
     record = ap.finish(record, undo_file.save)

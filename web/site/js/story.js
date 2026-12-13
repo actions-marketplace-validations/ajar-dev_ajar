@@ -255,10 +255,13 @@ export const gridRows = [
   { label: data => environmentRowLabel(data), ids: ['overwrite_environment_secrets'] },
 ];
 // Named after the environment the result lists, when it is only one: "Replace secrets in the release environment".
+// The name comes from the repository, so only a plain short one (letters, digits, . _ -) goes into the sentence;
+// anything else (spaces, punctuation, a long text) is not used, and the row keeps the general label.
+const plainEnvironmentName = /^[A-Za-z0-9][A-Za-z0-9._-]{0,29}$/;
 export function environmentRowLabel(data) {
   const names = new Set(gridRoles.flatMap(role => (capsOf(data, role).overwrite_environment_secrets?.details || [])
     .map(d => d?.environment).filter(n => typeof n === 'string' && n)));
-  return names.size === 1 ? `Replace secrets in the ${[...names][0]} environment` : 'Replace secrets kept in an environment';
+  return names.size === 1 && plainEnvironmentName.test([...names][0]) ? `Replace secrets in the ${[...names][0]} environment` : 'Replace secrets kept in an environment';
 }
 export const gridRoles = ['triage', 'write', 'maintain'];
 export const cellWords = { yes: 'Yes', no: 'No', gated: 'With approval', unknown: '?', unavailable: 'Not available' };

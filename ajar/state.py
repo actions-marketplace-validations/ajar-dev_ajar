@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 import os
+import stat
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -25,10 +27,31 @@ def _stamp() -> str:
     return datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%SZ")
 
 
+class UnsafeStateDir(OSError):
+    """The folder for Ajar's local files can be changed by someone else."""
+
+
+def _check_private(folder: Path) -> None:
+    """Refuse a folder that another user could write to or that belongs to another user (POSIX only)."""
+    if os.name == "nt":
+        return
+    info = folder.stat()
+    if not stat.S_ISDIR(info.st_mode):
+        raise UnsafeStateDir(f"{folder} is not a folder")
+    if info.st_uid != os.getuid():
+        raise UnsafeStateDir(f"{folder} belongs to another user; Ajar will not keep its files there")
+    if info.st_mode & 0o022:
+        raise UnsafeStateDir(f"{folder} can be written by other users; run: chmod 700 {folder}")
+
+
 def new_path(kind: str, repo: str, suffix: str) -> Path:
     """A file name that names the repository and the time, and never overwrites an older one."""
     folder = state_dir() / kind
-    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    state_dir().parent.mkdir(parents=True, exist_ok=True)
+    for made in (state_dir(), folder):  # each one created by Ajar is 0700 whatever the umask says
+        made.mkdir(exist_ok=True, mode=0o700)
+    _check_private(state_dir())
+    _check_private(folder)
     base = f"{repo.replace('/', '-')}-{_stamp()}"
     path = folder / f"{base}{suffix}"
     count = 1
@@ -39,11 +62,19 @@ def new_path(kind: str, repo: str, suffix: str) -> Path:
 
 
 def _write_private(path: Path, text: str) -> None:
-    temporary = path.with_name(path.name + ".tmp")
-    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-        handle.write(text)
-    os.replace(temporary, path)
+    # A temporary file with an unpredictable name, created new (O_EXCL: never an existing file or a symlink) with
+    # mode 0600, then moved over the target: nobody can aim the write at another file or lend it a wider mode.
+    descriptor, name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(name, path)
+    except BaseException:
+        try:
+            os.unlink(name)
+        except OSError:
+            pass
+        raise
 
 
 class UndoFile:

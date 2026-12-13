@@ -6,11 +6,13 @@ AJAR_GITHUB_TOKEN environment variable and never appears in a response or a log 
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import math
 import logging
 import os
 import re
 import secrets
+import shlex
 import sys
 import threading
 import time
@@ -63,6 +65,8 @@ DAILY_LIMIT_ENV = "AJAR_DAILY_LIMIT"
 QUERY_TIMEOUT = 120
 MAX_PARALLEL = 4          # checks reading GitHub at the same time; the others wait their turn
 MAX_ACTIVE_JOBS = 20      # waiting or reading; more than this: "server_busy" (not counted in the limits)
+MAX_JOBS_PER_IP = 5       # of those, one client address (an IPv6 /64 counts as one) may hold at most this many
+IP_SHARE = 4              # one address may use at most 1/IP_SHARE of the hourly and of the daily limit
 JOB_TTL = 300             # seconds a finished job stays in memory for the site to fetch
 JOBS_MAX_STORED = 500     # finished jobs kept at most (the oldest go first)
 JOB_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
@@ -77,6 +81,8 @@ MESSAGES = {
     "too_many_requests": "Too many checks. Wait a minute and try again.",
     "busy": "The server has reached its hourly check limit. Try again later.",
     "daily_limit": "The server has reached its daily check limit. Try again tomorrow (UTC).",
+    "ip_quota": "This address has used its share of the checks for now. Try again later.",
+    "ip_busy": "You already have checks running. Wait for them to finish.",
     "rate_limited": "The server reached GitHub's API limit. Try again later. Nothing was concluded.",
     "gh_not_logged_in": "The server's GitHub connection is not configured. Nothing was concluded.",
     "github_unreachable": "The server could not reach GitHub. Try again later. Nothing was concluded.",
@@ -87,7 +93,8 @@ MESSAGES = {
 }
 STATUS = {
     "invalid_repository": 400, "invalid_intent": 400, "not_found": 404, "forbidden": 403,
-    "no_default_branch": 422, "too_many_requests": 429, "busy": 429, "daily_limit": 429, "rate_limited": 503,
+    "no_default_branch": 422, "too_many_requests": 429, "busy": 429, "daily_limit": 429, "ip_quota": 429, "ip_busy": 429,
+    "rate_limited": 503,
     "gh_not_logged_in": 503, "github_unreachable": 502, "timeout": 504, "internal_error": 500,
     "server_busy": 503, "job_lost": 410,
 }
@@ -210,6 +217,21 @@ def redact(text: str, token: str | None) -> str:
     return text.replace(token, "[redacted]") if token else text
 
 
+def client_key(host: str | None) -> str:
+    """The key the limits use for a client address: an IPv4 address as it is, an IPv4-mapped IPv6 address as
+    the IPv4 one, any other IPv6 address as its /64 (one network is one client: a home or a server gets a /64
+    or more, and could otherwise take a new address for every request)."""
+    try:
+        address = ipaddress.ip_address((host or "").split("%")[0])
+    except ValueError:
+        return "unknown"
+    if address.version == 6:
+        if address.ipv4_mapped:
+            return str(address.ipv4_mapped)
+        return str(ipaddress.ip_network((int(address) >> 64 << 64, 64)))
+    return str(address)
+
+
 class Window:
     """Sliding-window counter: at most `limit` hits per `seconds`."""
 
@@ -253,16 +275,29 @@ class Day:
         return max(1, math.ceil(DAY_SECONDS - wall % DAY_SECONDS))
 
 
+class IpUse:
+    """What one client address has used: the last minute, the last hour and the UTC day."""
+
+    def __init__(self, minute_limit: int, hour_limit: int, day_limit: int):
+        self.minute, self.hour, self.day = Window(minute_limit, PER_IP_WINDOW), Window(hour_limit, GLOBAL_WINDOW), Day(day_limit)
+
+    def idle(self, now: float, wall: float) -> bool:
+        return self.hour.idle(now) and self.day.day != int(wall // DAY_SECONDS)
+
+
 class Limits:
-    """Per-IP (per minute), whole-server per hour and whole-server per UTC day. In memory, one
-    process. A check counts in all three only when all three allow it."""
+    """Per address (per minute, hour and UTC day), and the whole server per hour and per UTC day. In memory,
+    one process. A check counts in all of them only when all of them allow it. One address may use at most a
+    share (1/IP_SHARE) of the server's hourly and daily limits, so it cannot take them all."""
 
     def __init__(self, clock: Callable[[], float], global_limit: int = GLOBAL_LIMIT,
                  ip_limit: int = PER_IP_LIMIT, day_limit: int = DAILY_LIMIT,
                  wall_clock: Callable[[], float] = time.time):
         self.clock, self.wall_clock, self.ip_limit = clock, wall_clock, ip_limit
+        self.ip_hour_limit = max(ip_limit, global_limit // IP_SHARE)
+        self.ip_day_limit = max(ip_limit, day_limit // IP_SHARE)
         self.lock = threading.Lock()
-        self.per_ip: dict[str, Window] = {}
+        self.per_ip: dict[str, IpUse] = {}
         self.total = Window(global_limit, GLOBAL_WINDOW)
         self.daily = Day(day_limit)
 
@@ -271,16 +306,21 @@ class Limits:
         now, wall = self.clock(), self.wall_clock()
         with self.lock:
             if len(self.per_ip) > 10000:
-                self.per_ip = {k: w for k, w in self.per_ip.items() if not w.idle(now)}
-            window = self.per_ip.setdefault(ip, Window(self.ip_limit, PER_IP_WINDOW))
-            if window.full(now):
-                return "too_many_requests", window.retry_after(now)
+                self.per_ip = {k: u for k, u in self.per_ip.items() if not u.idle(now, wall)}
+            use = self.per_ip.setdefault(ip, IpUse(self.ip_limit, self.ip_hour_limit, self.ip_day_limit))
+            if use.minute.full(now):
+                return "too_many_requests", use.minute.retry_after(now)
+            if use.hour.full(now):
+                return "ip_quota", use.hour.retry_after(now)
+            if use.day.full(wall):
+                return "ip_quota", use.day.retry_after(wall)
             if self.total.full(now):
                 return "busy", self.total.retry_after(now)
             if self.daily.full(wall):
                 return "daily_limit", self.daily.retry_after(wall)
-            window.add(now)
-            self.total.add(now)
+            for window in (use.minute, use.hour, self.total):
+                window.add(now)
+            use.day.add()
             self.daily.add()
             return None
 
@@ -313,8 +353,8 @@ class Job:
     """One check in the background. `state` is queued (waiting for a turn), running or done; a done
     job holds the status and body the reply would have had."""
 
-    def __init__(self, job_id: str, key: tuple, now: float):
-        self.id, self.key, self.created = job_id, key, now
+    def __init__(self, job_id: str, key: tuple, now: float, ip: str = "unknown"):
+        self.id, self.key, self.created, self.ip = job_id, key, now, ip
         self.state, self.deadline, self.finished = "queued", None, None
         self.status, self.body = None, None
 
@@ -324,8 +364,10 @@ class Jobs:
     until JOB_TTL after it finishes. A restart loses them all, and the site is told so (job_lost)."""
 
     def __init__(self, clock: Callable[[], float], max_active: int = MAX_ACTIVE_JOBS, ttl: float = JOB_TTL,
-                 max_stored: int = JOBS_MAX_STORED):
+                 max_stored: int = JOBS_MAX_STORED, queue_timeout: float = QUERY_TIMEOUT,
+                 max_per_ip: int = MAX_JOBS_PER_IP):
         self.clock, self.max_active, self.ttl, self.max_stored = clock, max_active, ttl, max_stored
+        self.queue_timeout, self.max_per_ip = queue_timeout, max_per_ip
         self.lock = threading.Lock()
         self.by_id: dict[str, Job] = {}
         self.by_key: dict[tuple, Job] = {}  # the unfinished job of each (repo, intent): asked twice, run once
@@ -339,9 +381,12 @@ class Jobs:
         return True
 
     def _sweep(self, now: float) -> None:
-        """Time out a job past its deadline (its thread may still be reading) and drop old finished ones."""
+        """Time out a job past its deadline (its thread may still be reading) or one that waited too long for its
+        turn (it will not run), and drop old finished ones."""
         for job in list(self.by_id.values()):
-            if job.state != "done" and job.deadline is not None and now >= job.deadline:
+            if job.state == "queued" and now >= job.created + self.queue_timeout:
+                self._finish(job, STATUS["timeout"], error_body("timeout"), now)
+            elif job.state != "done" and job.deadline is not None and now >= job.deadline:
                 self._finish(job, STATUS["timeout"], error_body("timeout"), now)
             elif job.state == "done" and now - job.finished >= self.ttl:
                 del self.by_id[job.id]
@@ -361,16 +406,26 @@ class Jobs:
             self._sweep(self.clock())
             return len(self.by_key) >= self.max_active
 
-    def add(self, key: tuple) -> Job:
+    def full_for(self, ip: str) -> bool:
+        """Does this address hold as many unfinished jobs as it may?"""
         with self.lock:
-            job = Job(secrets.token_urlsafe(16), key, self.clock())
+            self._sweep(self.clock())
+            return sum(1 for job in self.by_key.values() if job.ip == ip) >= self.max_per_ip
+
+    def add(self, key: tuple, ip: str = "unknown") -> Job:
+        with self.lock:
+            job = Job(secrets.token_urlsafe(16), key, self.clock(), ip)
             self.by_id[job.id], self.by_key[key] = job, job
             return job
 
-    def start(self, job: Job, deadline: float) -> None:
+    def start(self, job: Job, deadline: float) -> bool:
+        """False when the job is no longer waiting (it timed out in the queue): it must not run."""
         with self.lock:
-            if job.state == "queued":
-                job.state, job.deadline = "running", deadline
+            self._sweep(self.clock())
+            if job.state != "queued":
+                return False
+            job.state, job.deadline = "running", deadline
+            return True
 
     def finish(self, job: Job, status: int, body: dict) -> bool:
         """False when the job had already ended (timed out): the late answer is dropped."""
@@ -396,6 +451,10 @@ def requested_workers(environ=os.environ, argv=None) -> int:
     UVICORN_WORKERS in the environment, `--workers N` / `-w N` on the command line (uvicorn, gunicorn).
     Values that are not integers are ignored here (the server itself will complain about them)."""
     argv = list(sys.argv[1:] if argv is None else argv)
+    try:  # gunicorn also reads its options from GUNICORN_CMD_ARGS
+        argv += shlex.split(environ.get("GUNICORN_CMD_ARGS") or "")
+    except ValueError:
+        pass
     values = [environ.get(name) for name in WORKER_ENV]
     for index, arg in enumerate(argv):
         for flag in WORKER_FLAGS:
@@ -413,7 +472,7 @@ def refuse_many_processes(environ=os.environ, argv=None) -> None:
     count = requested_workers(environ, argv)
     if count > 1:
         raise SystemExit(f"Ajar's server must run as a single process ({count} were requested through "
-                         f"WEB_CONCURRENCY, UVICORN_WORKERS or --workers). Its jobs, cache and limits live in "
+                         f"WEB_CONCURRENCY, UVICORN_WORKERS, GUNICORN_CMD_ARGS or --workers). Its jobs, cache and limits live in "
                          f"memory. Remove the setting and start it again.")
 
 
@@ -450,7 +509,7 @@ def create_app(token: str | None = None, check: Callable[[str, str, str, float],
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     limits = Limits(clock, global_limit, ip_limit, day_limit, wall_clock)
     cache = Cache(clock)
-    jobs = Jobs(clock, max_jobs, job_ttl)
+    jobs = Jobs(clock, max_jobs, job_ttl, queue_timeout=query_timeout)
     parallel = threading.BoundedSemaphore(MAX_PARALLEL)
 
     def reply(kind: str | None, body: dict | None = None, headers: dict | None = None) -> JSONResponse:
@@ -494,7 +553,8 @@ def create_app(token: str | None = None, check: Callable[[str, str, str, float],
         """The thread of one job: waits its turn, reads GitHub, stores the answer."""
         with parallel:
             deadline = clock() + query_timeout
-            jobs.start(job, deadline)
+            if not jobs.start(job, deadline):  # it waited too long for its turn: already answered, do not run it
+                return
             try:
                 kind, status, body = outcome(repo, intent, check(repo, intent, token, deadline))
             except QueryTimeout:
@@ -522,13 +582,15 @@ def create_app(token: str | None = None, check: Callable[[str, str, str, float],
         running = jobs.unfinished(key)
         if running:  # the same check asked again while it runs: the same job, and nothing is counted
             return JSONResponse(pending_body(running), status_code=202)
+        ip = client_key(request.client.host if request.client else None)
+        if jobs.full_for(ip):
+            return reply("ip_busy", headers={"Retry-After": "20"})
         if jobs.full():
             return reply("server_busy", headers={"Retry-After": "20"})
-        ip = request.client.host if request.client else "unknown"
         blocked = limits.take(ip)
         if blocked:
             return reply(blocked[0], headers={"Retry-After": str(blocked[1])})
-        job = jobs.add(key)
+        job = jobs.add(key, ip)
         threading.Thread(target=work, args=(job, repo, intent), daemon=True, name="ajar-check").start()
         return JSONResponse(pending_body(job), status_code=202)
 

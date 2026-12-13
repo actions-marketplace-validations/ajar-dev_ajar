@@ -134,13 +134,28 @@ def _state_comment(state: dict) -> str:
 
 # ---- text -------------------------------------------------------------------------------------
 
-def _clean(text: str) -> str:
-    """Text that comes from the repository's configuration, made harmless in Markdown: no control characters,
-    no HTML, no mentions, no issue links."""
-    text = "".join(ch for ch in str(text) if ch.isprintable())[:200]
-    for raw, safe in (("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ("@", "&#64;"), ("#", "&#35;"), ("`", "&#96;")):
+_AUTOLINK = re.compile(r"(?i)(?:\bwww\.|\b[a-z][a-z0-9+.-]*://)[^\s<]*")
+_ESCAPES = (("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ("@", "&#64;"), ("#", "&#35;"), ("`", "&#96;"))
+
+
+def _escape(text: str) -> str:
+    for raw, safe in _ESCAPES:
         text = text.replace(raw, safe)
     return text
+
+
+def _clean(text: str) -> str:
+    """Text that comes from the repository's configuration, made harmless in Markdown: no control characters,
+    no HTML, no mentions, no issue links, and nothing that GitHub would turn into a link (www. and scheme://
+    addresses go in a code span, which is never autolinked)."""
+    text = "".join(ch for ch in str(text) if ch.isprintable())[:200]
+    parts, position = [], 0
+    for found in _AUTOLINK.finditer(text):
+        parts.append(_escape(text[position:found.start()]))
+        parts.append("`" + found.group().replace("`", "") + "`")
+        position = found.end()
+    parts.append(_escape(text[position:]))
+    return "".join(parts)
 
 
 def _line(change: Change) -> str:
@@ -292,9 +307,17 @@ class Gh:
             raise WatchError(f"gh api failed: {(done.stderr or '').strip()[:300]}")
         return json.loads(done.stdout) if (done.stdout or "").strip() else None
 
-    def issues(self) -> list:
-        return self._call([f"repos/{self.repo}/issues?state=all&creator=github-actions%5Bbot%5D"
-                           "&sort=created&direction=desc&per_page=100"]) or []
+    def issues(self, pages: int = 30) -> list:
+        """The issues the bot opened, newest first, page by page (100 each) until ours is found or the pages
+        run out: a flood of other issues by the bot cannot push ours out of sight."""
+        found: list = []
+        for number in range(1, pages + 1):
+            page = self._call([f"repos/{self.repo}/issues?state=all&creator=github-actions%5Bbot%5D"
+                               f"&sort=created&direction=desc&per_page=100&page={number}"]) or []
+            found += page
+            if len(page) < 100 or find_issue(page):
+                break
+        return found
 
     def send(self, method: str, path: str, payload: dict):
         if not self._writable.match(path):

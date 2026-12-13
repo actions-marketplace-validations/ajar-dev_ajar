@@ -92,6 +92,22 @@ def render_applied(record: dict) -> list[str]:
 
 def render_failure(record: dict, undo_path: str, prog: str) -> list[str]:
     failed = record["failed"]
+    if failed.get("changed"):
+        return [f"STOPPED before sending {failed['endpoint']}: {sanitize(failed['error'])} since you confirmed. "
+                "Nothing was sent for it and nothing after it.",
+                *(render_applied(record) + [f"To revert what was done: {prog} undo {undo_path}"]
+                  if record["actions"] else ["Nothing was changed."]),
+                "Run apply again to see the plan against what is there now."]
+    if failed.get("interrupted"):
+        lines = [f"INTERRUPTED (Ctrl-C) at {failed['endpoint']}."]
+        if failed.get("uncertain"):
+            lines.append("That call may or may not have gone through: look at the repository settings (Rules, "
+                         "Environments) before trying again. The undo file does not include it.")
+        lines.append(f"Undo file: {undo_path}")
+        if record["actions"]:
+            lines += render_applied(record)
+            lines.append(f"To revert what was done: {prog} undo {undo_path}")
+        return lines
     status = f"HTTP {failed['status']}" if failed.get("status") else "no HTTP status"
     lines = [f"STOPPED: {failed['endpoint']} failed ({status}: {sanitize(failed.get('error') or 'unknown error')}).",
              "Nothing after it was sent."]
@@ -180,6 +196,8 @@ def render_undo_plan(undo: dict) -> str:
         for number, step in enumerate(undo["steps"], start=1):
             lines.append(f"{number}. {sanitize(step['what'])}.")
             lines.append(f"   API: {step['method']} /{step['path']}")
+            if step.get("sets"):
+                lines.append(f"   Sets: {sanitize(step['sets'])}")
             if step.get("warning"):
                 lines.append(f"   Warning: {IMMUTABLE_WARNING}")
     else:
@@ -194,6 +212,12 @@ def undo_prompt(undo: dict) -> str:
 
 
 def render_undo_result(record: dict) -> list[str]:
+    skipped = [f"- Skipped, changed since the plan was shown: {sanitize(item['text'])}."
+               for item in record.get("undo_skipped") or []]
+    return skipped + _undo_result(record)
+
+
+def _undo_result(record: dict) -> list[str]:
     failed = record.get("undo_failed")
     if failed:
         status = f"HTTP {failed['status']}" if failed.get("status") else "no HTTP status"
