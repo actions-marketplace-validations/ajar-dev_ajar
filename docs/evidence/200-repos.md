@@ -60,6 +60,15 @@ The repository names, owners, URLs, descriptions, languages, dates and exact sta
 - Two fields that were measured are not in the CSV at all, because together with the others they made too many rows rare: the owner type (organization or personal) and `run_release_automation`.
 - Rare rows: for every row, the CSV was checked so that its published values match at least 5 of the 200 real rows. 16 rows did not, and were treated by leaving one value out (`not_shown`): 9 rows without `reach_credential`, 3 without `create_github_release`, and 4 without `stars_band`. Only values that were not `yes` were ever left out, so the three totals above still come out exactly.
 
+## Names
+
+The repository names are withheld so that this page does not publish the weak points of other projects. They are available in private to the GenHacks judges, on request. What is public is a fingerprint of the list, so the list cannot change after the fact.
+
+- SHA-256 of the canonical list: `26291f73d33d291b10aea1ec67f48658a340c98ebb47239e2121b57d78b70017`
+- Canonical format: one `owner/repo` per line, lowercase, sorted in plain byte order (`LC_ALL=C sort`), UTF-8, LF line endings, a line break after the last line (200 lines, no header, no blank line).
+- To check a list you receive: `sha256sum 200-repos-names.txt` must print the value above.
+- The list is the set of the 200 repositories behind the CSV. The CSV rows are shuffled with a random seed, so the `id` does not point to a name; the hash covers the set, not the order of the table.
+
 ## What this does and does not show
 
 - It shows what the configuration of public repositories allows a Write collaborator to do, read from the GitHub API. It does not test it by writing: write tests are in [predicted-vs-real.md](predicted-vs-real.md).

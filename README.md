@@ -1,8 +1,18 @@
+<p align="center"><img src="https://raw.githubusercontent.com/ajar-dev/ajar/main/docs/assets/ajar-banner.png" alt="Ajar: see what they could do before you click Add." width="720"></p>
+
 # Ajar
 
 Submitted to GenHacks 2026 · Project page: https://devpost.com/software/ajar-ybsvoq · Video (3 min): https://youtu.be/XGh3-Wd4ysc · Live demo: https://ajar-b57eed4.deployxa.online
 
 Before an open source maintainer gives someone access, Ajar shows what each GitHub role could actually do in that repository, recommends the smallest role and the protections to add first, and uses AI to point out patterns seen in past takeovers in the access request, without judging the person.
+
+## In one minute
+
+- 156 of 200 randomly sampled public repositories that release with GitHub Actions: giving someone Write there would also let them use the project's stored credentials (secrets or cloud login) with no approval step.
+- A maintainer acted on an Ajar finding: Home-Mandate, https://github.com/home-mandate/spec/pull/148 (merged 11 Nov 2026).
+- 204 of 212 of Ajar's predictions matched what GitHub actually let a second account do, on two test repositories.
+- 13 → 6: on real GitHub, Write could do 13 of 17 tested actions before `ajar apply` and 6 after.
+- What this does not show: the AI part is optional and has only one real takeover to test (XZ), so it has no detection rate. Third-party repository names are withheld (available privately to the judges on request).
 
 ## Quick start (60 seconds)
 
