@@ -11,7 +11,7 @@ Before an open source maintainer gives someone access, Ajar shows what each GitH
 - 156 of 200 randomly sampled public repositories that release with GitHub Actions: giving someone Write there would also let them use the project's stored credentials (secrets or cloud login) with no approval step.
 - A maintainer acted on an Ajar finding: Home-Mandate, https://github.com/home-mandate/spec/pull/148 (merged 11 Nov 2026).
 - 204 of 212 of Ajar's predictions matched what GitHub actually let a second account do, on two test repositories.
-- 13 → 6: on real GitHub, Write could do 13 of 17 tested actions before `ajar apply` and 6 after.
+- 13 → 6: on real GitHub, Write could do 13 of the 17 actions in the test before `ajar apply` and 6 after (2 of the 17 could not be tried at each stage).
 - What this does not show: the AI part is optional and has only one real takeover to test (XZ), so it has no detection rate. Third-party repository names are withheld (available privately to the judges on request).
 
 ## Quick start (60 seconds)
@@ -166,6 +166,16 @@ jobs:
 - It does not check out code, does not run on `pull_request_target` and does not run anyone's code: it reads settings through the API. By default it installs the copy of Ajar that came with the Action; `ajar-source` is an optional input to install something else.
 - **An alarm, not a lock.** Anyone with Write can edit the state issue (including its hidden line) or push a workflow of their own that does the same, and so can silence or fake this Action. It tells an honest maintainer that something changed; it does not stop anyone, and it is not evidence against someone who has Write. Keep the real protections (rulesets, environments) as the lock.
 - It speaks only about settings, never about who changed them (the audit log does that).
+
+## Browser extension (prototype)
+
+On GitHub's invite screen (`https://github.com/OWNER/REPO/invite_member`), when you choose a role, a small panel above the buttons shows what that role could do in that repository, in the words of the Ajar report: a seal (red "Not safe yet", orange "Not confirmed", and the other seals the site uses), one or two sentences, "Recommended now: <role>" and a link to the site. Write, Maintain and Triage come from Ajar's check; Read and Admin show the report's fixed sentence; Moderate (GitHub's new role) says Ajar doesn't model it yet and never gets a green seal. If the check fails, hits a limit, finds the repository private or leaves reads unconfirmed, the panel says so and suggests `ajar check OWNER/REPO`; it never says "safe" without a complete read.
+
+- **What it sends:** only the repository name (`OWNER/REPO`, from the address), to the Ajar server (`GET /api/check`, then `GET /api/job/<id>` until the answer is ready, the same calls as the site, with no cookies). One check per page; trying other roles does not ask again.
+- **What it does not do:** it reads nothing else from the page than the address and the selected role; it does not call GitHub's API; it has no `tabs`, `cookies` or `storage` permission and no access to any host except the Ajar server; it changes nothing on GitHub (it only adds the panel) and never clicks or submits for you; the server's words go into the page as text, never as markup.
+- **Limits:** organization repositories only (a personal account has another invite flow); public repositories only (the server reads public settings, so settings only an admin can read stay "not confirmed"); Moderate is not modeled; the recommendation is for the `prepare-release` intent, as on the site; "Full report" opens the site's start page, which does not take a repository from the link yet. If you reach the invite screen without a page load (GitHub navigates inside the page), reload it once.
+- **Load it** (Chrome, Chromium-based browsers): open `chrome://extensions`, turn on Developer mode, choose "Load unpacked" and select the `extension` folder. Nothing to build. `extension/lib/` holds unchanged copies of `web/site/js/{analysis,story,config,poll}.js`, so the words are the site's; a test fails if they differ.
+- **Status:** a prototype. It was run in Chromium 131 against a copy of the invite screen's structure and the live server; it has not been run on GitHub's own page by a signed-in maintainer.
 
 ## How it works
 

@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Ajar for GitHub invites (prototype)",
+  "version": "0.1.0",
+  "description": "On GitHub's invite screen, shows what the role you pick could do in that repository, as Ajar calculates it. Reads the repository name only.",
+  "minimum_chrome_version": "110",
+  "host_permissions": ["https://ajar-b57eed4.deployxa.online/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "content_scripts": [
+    {
+      "matches": ["https://github.com/*/*/invite_member*"],
+      "js": ["shared.js", "content.js"],
+      "css": ["panel.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}
