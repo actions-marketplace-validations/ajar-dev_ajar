@@ -195,12 +195,14 @@ test('a role the repository cannot give is said so, not graded', () => {
 test('Read, Admin and Moderate are one fixed sentence, never graded and never green', () => {
   assert.equal(S.FIXED.admin.text, 'Admin can do everything, including settings and secrets.');
   assert.equal(S.FIXED.moderate.text, "Ajar doesn't model GitHub's new Moderate role yet.");
-  assert.equal(S.FIXED.read.text, 'Read can see the code, like anyone; Ajar doesn’t calculate it.');
+  assert.equal(S.FIXED.read.text, 'Read can see the code; Ajar doesn’t calculate it.');
+  assert.doesNotMatch(S.FIXED.read.text, /like anyone/);
   for (const [role, item] of Object.entries(S.FIXED)) assert.equal(item.tone, 'gray', role);
   assert.equal(S.OTHER_ROLE.tone, 'gray');
-  // The same sentences as the report's note for a public organization repository (story.js, gridNote).
+  // The report's note for a public organization repository adds ", like anyone" to Read (story.js, gridNote); the panel
+  // appears before visibility is known, so its Read sentence leaves that out. Admin is the same.
   const { gridNote } = globalThis.__story;
-  assert.equal(gridNote(auto), `${S.FIXED.read.text} ${S.FIXED.admin.text}`);
+  assert.equal(gridNote(auto), `${S.FIXED.read.text.replace('the code;', 'the code, like anyone;')} ${S.FIXED.admin.text}`);
 });
 test('"Recommended now" names a role only when the report does', () => {
   const r = decision => ({ recommendation: { decision, role_now: null } });

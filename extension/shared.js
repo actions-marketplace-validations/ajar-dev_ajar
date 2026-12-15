@@ -8,9 +8,9 @@
   const ROLE_LABEL = { read: 'Read', triage: 'Triage', moderate: 'Moderate', write: 'Write', maintain: 'Maintain', admin: 'Admin' };
   // The roles Ajar calculates. Everything else gets a fixed sentence and never a verdict.
   const COMPUTED = ['triage', 'write', 'maintain'];
-  // Same sentences as the report's role note (js/story.js, gridNote) for a public organization repository.
+  // The panel appears before the repository's visibility is known, so these sentences must be true for public and private repositories alike (Read: no "like anyone", which holds only for public ones).
   const FIXED = {
-    read: { tone: 'gray', badge: 'Not calculated', text: 'Read can see the code, like anyone; Ajar doesn’t calculate it.' },
+    read: { tone: 'gray', badge: 'Not calculated', text: 'Read can see the code; Ajar doesn’t calculate it.' },
     admin: { tone: 'gray', badge: 'Not calculated', text: 'Admin can do everything, including settings and secrets.' },
     moderate: { tone: 'gray', badge: 'Not modeled', text: "Ajar doesn't model GitHub's new Moderate role yet." },
   };

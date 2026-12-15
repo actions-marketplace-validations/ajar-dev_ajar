@@ -84,7 +84,7 @@ test('picking Write shows the panel above the buttons, then the answer; other ro
 });
 test('Read, Admin and Moderate show their fixed sentence at once, gray, and never wait for the check', { skip }, async () => {
   const page = await open();
-  const want = { pull: ['Not calculated', 'Read can see the code, like anyone; Ajar doesn’t calculate it.'], moderate: ['Not modeled', "Ajar doesn't model GitHub's new Moderate role yet."], admin: ['Not calculated', 'Admin can do everything, including settings and secrets.'] };
+  const want = { pull: ['Not calculated', 'Read can see the code; Ajar doesn’t calculate it.'], moderate: ['Not modeled', "Ajar doesn't model GitHub's new Moderate role yet."], admin: ['Not calculated', 'Admin can do everything, including settings and secrets.'] };
   for (const [value, [badge, text]] of Object.entries(want)) {
     await page.pick(value);
     const p = await page.panel();
