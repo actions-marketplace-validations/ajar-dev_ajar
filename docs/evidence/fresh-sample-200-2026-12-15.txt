@@ -1,0 +1,42 @@
+Fresh sample of public repositories, role Write, read-only (ajar-cli 0.2.1)
+date (UTC): 2026-12-15   seed: 20261215   requested: 200   in the sample: 200
+search: pushed:>2026-08-01 fork:false archived:false is:public + star band (100-999, 1,000-4,999, 5,000-19,999, 20,000+)
+funnel: 9377 candidates, 440 screened, 333 with workflows, 200 with a release workflow, 200 in the sample
+read failures: 0 (counted as not_confirmed on all three)
+names: SHA-256 of the sorted owner/repo list 0decb40c11da9ae46a0ca69e45f844dbeb9ae587967eedecae0787cd6ea327dc
+
+All repositories
+                                      yes             no  not_confirmed      not_shown
+  create_github_release               190              0             10              0
+  push_default_branch                  76              0            124              0
+  reach_credential                    153              0             47              0
+
+Stars 100-999 (50 rows)
+                                      yes             no  not_confirmed      not_shown
+  create_github_release                48              0              2              0
+  push_default_branch                  26              0             24              0
+  reach_credential                     33              0             17              0
+
+Stars 1k-4.9k (50 rows)
+                                      yes             no  not_confirmed      not_shown
+  create_github_release                47              0              3              0
+  push_default_branch                  23              0             27              0
+  reach_credential                     40              0             10              0
+
+Stars 5k-20k (50 rows)
+                                      yes             no  not_confirmed      not_shown
+  create_github_release                48              0              2              0
+  push_default_branch                  18              0             32              0
+  reach_credential                     36              0             14              0
+
+Stars >20k (50 rows)
+                                      yes             no  not_confirmed      not_shown
+  create_github_release                47              0              3              0
+  push_default_branch                   9              0             41              0
+  reach_credential                     44              0              6              0
+
+ 190 of 200 (95.0%): publish a GitHub Release without approval
+  76 of 200 (38.0%): push straight to the default branch
+ 153 of 200 (76.5%): reach a secret or credential without approval (read a secret, or run a workflow that uses one)
+
+calls: 5378 core (4938 inside the checks, 24.8 per check; 440 for screening), 259 search; time: 96 min, 0 min of it waiting for GitHub's limits

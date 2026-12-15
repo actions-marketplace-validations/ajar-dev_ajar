@@ -85,13 +85,15 @@ python3 docs/evidence/fresh_sample.py --n 50 --seed 20261214
 
 Our own run, as it came out ([`fresh-sample-2026-12-15.txt`](fresh-sample-2026-12-15.txt)): date 2026-12-15 (UTC), seed `20261214`, `--n 50` (13, 13, 12 and 12 per band), ajar-cli 0.2.0, ordinary read-only token, 8,588 candidates, 117 screened, 50 in the sample, 0 read failures.
 
-| What Write could do without approval | 2026-12-15, 50 repositories | 2026-11-29, 200 repositories |
-|---|---|---|
-| Publish a GitHub Release | 50 of 50 (100%) | 197 of 200 (98.5%) |
-| Reach a secret or credential | 40 of 50 (80.0%) | 156 of 200 (78.0%) |
-| Push straight to the default branch | 20 of 50 (40.0%) | 71 of 200 (35.5%) |
+| What Write could do without approval | 2026-12-15, 50 repositories | 2026-12-15, 200 repositories (second sample) | 2026-11-29, 200 repositories |
+|---|---|---|---|
+| Publish a GitHub Release | 50 of 50 (100%) | 190 of 200 (95.0%) | 197 of 200 (98.5%) |
+| Reach a secret or credential | 40 of 50 (80.0%) | 153 of 200 (76.5%) | 156 of 200 (78.0%) |
+| Push straight to the default branch | 20 of 50 (40.0%) | 76 of 200 (38.0%) | 71 of 200 (35.5%) |
 
 With 50 repositories one standard error is about 6 points, so all three are within that of the 200-repository run.
+
+Second sample of 200 ([`fresh-sample-200-2026-12-15.txt`](fresh-sample-200-2026-12-15.txt)): seed `20261215`, `--n 200` (50 per star band), ajar-cli 0.2.1, ordinary read-only token, 9,377 candidates, 440 screened, 0 read failures, 96 minutes. Only 3 repositories are in common with the 200 of 2026-11-29. With 200 repositories one standard error is about 3 points, and the three totals are within that of the first 200. `not_confirmed` is 10, 47 and 124 (release, credential, push) and never counts as safe; no answer was `no`. Push is high in `not_confirmed` because branch protection can only be read by an admin. The name hash is in the file, so anyone who draws the same repositories can compare.
 
 The first run of this script, on 2026-12-14, gave 47 of 50 (94%) for credentials. That run counted the workflow token (`GITHUB_TOKEN`) with a write permission as a credential, by a rule added on 2026-12-12 and undone on 2026-12-14 ([adversarial-review-2026-12.md](adversarial-review-2026-12.md), H12). Its output stays in the history of this folder. The seed was the same, but the run above started after midnight UTC, so the drawing of creation days changed and the sample is a different one (the name hashes differ). On this same sample, the code with that rule gave 43 of 50 (86%) with one read failure, against 40 of 50 without it: the rule accounted for 3 or 4 of the 50, and the rest of the gap to 94% is the other sample.
 
