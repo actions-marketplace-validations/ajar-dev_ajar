@@ -659,10 +659,10 @@ def _job_credentials(workflow, job):
                             "line": job["secrets_inherit_line"]})
     if job.get("oidc_line"):
         credentials.append({"label": "OIDC token (id-token: write)", "name": None, "line": job["oidc_line"]})
-    if not credentials and job.get("token_write_line"):
-        # Only when the job has no other credential, so jobs that already have one keep their exact output.
-        credentials.append({"label": f"workflow token with write permission (permissions: {job.get('token_write')})",
-                            "name": None, "line": job["token_write_line"]})
+    # The workflow token (GITHUB_TOKEN), even with a write permission, is not a credential here: it gives a job
+    # started by Write what Write already has (contents, issues, pull requests), not the project's stored
+    # secrets or cloud login. The parser still records it (`token_write_line`), used only by
+    # _untrusted_head_secrets for code chosen by a pull request author. H12, reexamined 2026-12-14.
     return credentials
 
 

@@ -562,7 +562,7 @@ MUTATIONS = [
 # which runs only with FastAPI (.venv), the whole site and app.py). The copy has none of the files that stay out
 # of the public copy (CLAUDE.md, results/, docs/deploy.md, docs/publishing.md, web/prototypes/), so a run here
 # measures the same suite the public repository will have.
-COPY_DIRS = ("ajar", "tests", "docs", "data", "tools", "web/site")
+COPY_DIRS = ("ajar", "tests", "docs", "data", "tools", "web/site", "extension")
 COPY_FILES = ("pyproject.toml", "README.md", "app.py")
 PRIVATE_DOCS = ("deploy.md", "publishing.md")
 

@@ -60,9 +60,44 @@ The repository names, owners, URLs, descriptions, languages, dates and exact sta
 - Two fields that were measured are not in the CSV at all, because together with the others they made too many rows rare: the owner type (organization or personal) and `run_release_automation`.
 - Rare rows: for every row, the CSV was checked so that its published values match at least 5 of the 200 real rows. 16 rows did not, and were treated by leaving one value out (`not_shown`): 9 rows without `reach_credential`, 3 without `create_github_release`, and 4 without `stars_band`. Only values that were not `yes` were ever left out, so the three totals above still come out exactly.
 
+## Names
+
+The repository names are withheld so that this page does not publish the weak points of other projects. They are available in private to the GenHacks judges, on request. What is public is a fingerprint of the list, so the list cannot change after the fact.
+
+- SHA-256 of the canonical list: `26291f73d33d291b10aea1ec67f48658a340c98ebb47239e2121b57d78b70017`
+- Canonical format: one `owner/repo` per line, lowercase, sorted in plain byte order (`LC_ALL=C sort`), UTF-8, LF line endings, a line break after the last line (200 lines, no header, no blank line).
+- To check a list you receive: `sha256sum 200-repos-names.txt` must print the value above.
+- The list is the set of the 200 repositories behind the CSV. The CSV rows are shuffled with a random seed, so the `id` does not point to a name; the hash covers the set, not the order of the table.
+
+## Check it with your own sample
+
+The 200 names are withheld, so you cannot rerun exactly these 200. You can draw a new sample with the same criteria and compare the totals. [`fresh_sample.py`](fresh_sample.py) does the whole method and prints only totals, in the same definitions as `200_repos_totals.py`.
+
+```
+python3 docs/evidence/fresh_sample.py --n 50 --seed 20261214
+```
+
+- Needs a login (`gh auth login`) or `GITHUB_TOKEN`, and `ajar-cli` installed (or a checkout). Read-only: every request is a GET. Nothing is written to disk.
+- It draws the same four star bands (`--n` is split evenly), screens candidates for a release workflow with the same fixed signals, runs `ajar check --json` on each one and counts the role Write. A check that fails counts as `not_confirmed`, and the failures are printed.
+- Names are printed only if you pass `--show-names`, to your own terminal. By default it prints the SHA-256 of the sorted list of names (same format as above), so two people can confirm they drew the same repositories without sharing names.
+- Cost: about 23 core API calls per repository for the check (29/11: mean 22.8; 2026-12-15: 19.0), plus one per screened candidate, plus about 160 search calls (paced to the search limit; the upper star bands are listed in full). With a login, 50 repositories took 1,066 core calls and 25 minutes. When a limit is reached the script waits for the reset and goes on. Without any token it refuses to start (60 calls per hour is not enough).
+- The same seed gives the same drawing only on the same UTC day (creation days are drawn up to yesterday) and only if GitHub's search index is unchanged (stars and push dates move), so a seed alone does not reproduce a past sample; the printed hash is how you tell.
+
+Our own run, as it came out ([`fresh-sample-2026-12-15.txt`](fresh-sample-2026-12-15.txt)): date 2026-12-15 (UTC), seed `20261214`, `--n 50` (13, 13, 12 and 12 per band), ajar-cli 0.2.0, ordinary read-only token, 8,588 candidates, 117 screened, 50 in the sample, 0 read failures.
+
+| What Write could do without approval | 2026-12-15, 50 repositories | 2026-11-29, 200 repositories |
+|---|---|---|
+| Publish a GitHub Release | 50 of 50 (100%) | 197 of 200 (98.5%) |
+| Reach a secret or credential | 40 of 50 (80.0%) | 156 of 200 (78.0%) |
+| Push straight to the default branch | 20 of 50 (40.0%) | 71 of 200 (35.5%) |
+
+With 50 repositories one standard error is about 6 points, so all three are within that of the 200-repository run.
+
+The first run of this script, on 2026-12-14, gave 47 of 50 (94%) for credentials. That run counted the workflow token (`GITHUB_TOKEN`) with a write permission as a credential, by a rule added on 2026-12-12 and undone on 2026-12-14 ([adversarial-review-2026-12.md](adversarial-review-2026-12.md), H12). Its output stays in the history of this folder. The seed was the same, but the run above started after midnight UTC, so the drawing of creation days changed and the sample is a different one (the name hashes differ). On this same sample, the code with that rule gave 43 of 50 (86%) with one read failure, against 40 of 50 without it: the rule accounted for 3 or 4 of the 50, and the rest of the gap to 94% is the other sample.
+
 ## What this does and does not show
 
 - It shows what the configuration of public repositories allows a Write collaborator to do, read from the GitHub API. It does not test it by writing: write tests are in [predicted-vs-real.md](predicted-vs-real.md).
 - The `reach_credential` answers assume GitHub Actions is enabled. The check cannot read that setting without admin, and the repositories have active workflows, but it was not verified.
 - The sample covers only repositories with a release workflow, on one day. It is not all public repositories, and configurations change.
-- The names are not published, so you cannot rerun exactly these 200. You can rerun the method on any repository: `ajar check OWNER/REPO`.
+- The names are not published, so you cannot rerun exactly these 200. You can rerun the method on a new sample (see "Check it with your own sample") or on any repository: `ajar check OWNER/REPO`.

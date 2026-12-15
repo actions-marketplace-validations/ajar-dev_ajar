@@ -51,10 +51,42 @@ class H10WorkflowRunTests(unittest.TestCase):
         self.assertEqual(status(r, "write", "run_credentialed_workflow"), "yes")
 
 
+ON_BRANCH = "  push:\n    branches: [main]\n  workflow_dispatch:"
+
+
+def capability(resp, role, cap):
+    code, out, _ = run_cli(["check", REPO, "--json"], ReplayGh(resp))
+    assert code == 0, out
+    return {c["id"]: c for c in json.loads(out)["roles"][role]["capabilities"]}[cap]
+
+
 class H12WorkflowTokenTests(unittest.TestCase):
-    def test_h12_token_with_write_permission_is_a_credential_for_triage(self):
+    """H12 reexamined on 2026-12-14 and rejected: the workflow token (GITHUB_TOKEN), even with a write permission,
+    gives a job started by Write what Write already has; a credential is a stored secret or an OIDC/cloud login."""
+
+    def test_h12_token_with_write_permission_is_not_a_credential_for_triage(self):
         r = responses(workflow(ON_COMMENT, TOKEN_STEP, "permissions:\n  contents: write\n"))
-        self.assertEqual(status(r, "triage", "run_credentialed_workflow"), "yes")
+        self.assertEqual(status(r, "triage", "run_credentialed_workflow"), "no")
+
+    def test_h12_write_token_alone_is_not_a_credential_for_write(self):
+        for on in (ON_BRANCH, ON_TAG):
+            # Not write-all: it includes id-token: write, which is OIDC and stays a credential.
+            for top in ("permissions:\n  contents: write\n",
+                        "permissions:\n  contents: write\n  packages: write\n  pull-requests: write\n"):
+                with self.subTest(on=on, top=top):
+                    r = responses(workflow(on, TOKEN_STEP, top), more=NO_REPO_SECRETS)
+                    for role in ("write", "maintain"):
+                        for cap in ("run_credentialed_workflow", "run_release_automation", "read_repo_secrets"):
+                            found = capability(r, role, cap)
+                            self.assertEqual(found["status"], "no", (role, cap))
+                            self.assertNotIn("workflow token", json.dumps(found))
+
+    def test_h12_control_secret_next_to_the_write_token_is_still_a_credential(self):
+        r = responses(workflow(ON_BRANCH, SECRET_STEP, "permissions:\n  contents: write\n"), more=NO_REPO_SECRETS)
+        found = capability(r, "write", "run_credentialed_workflow")
+        self.assertEqual(found["status"], "yes")
+        self.assertIn("PUBLISH_TOKEN", json.dumps(found))
+        self.assertNotIn("workflow token", json.dumps(found))
 
     def test_h12_control_read_permission_and_no_secret_is_no_credential(self):
         r = responses(workflow(ON_COMMENT, RUN_STEP, "permissions:\n  contents: read\n"))

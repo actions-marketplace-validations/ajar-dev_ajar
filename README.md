@@ -1,8 +1,18 @@
+<p align="center"><img src="https://raw.githubusercontent.com/ajar-dev/ajar/main/docs/assets/ajar-banner.png" alt="Ajar: see what they could do before you click Add." width="720"></p>
+
 # Ajar
 
 Submitted to GenHacks 2026 · Project page: https://devpost.com/software/ajar-ybsvoq · Video (3 min): https://youtu.be/XGh3-Wd4ysc · Live demo: https://ajar-b57eed4.deployxa.online
 
 Before an open source maintainer gives someone access, Ajar shows what each GitHub role could actually do in that repository, recommends the smallest role and the protections to add first, and uses AI to point out patterns seen in past takeovers in the access request, without judging the person.
+
+## In one minute
+
+- 156 of 200 randomly sampled public repositories that release with GitHub Actions: giving someone Write there would also let them use the project's stored credentials (secrets or cloud login) with no approval step.
+- A maintainer acted on an Ajar finding: Home-Mandate, https://github.com/home-mandate/spec/pull/148 (merged 11 Nov 2026).
+- 204 of 212 of Ajar's predictions matched what GitHub actually let a second account do, on two test repositories.
+- 13 → 6: on real GitHub, Write could do 13 of the 17 actions in the test before `ajar apply` and 6 after (2 of the 17 could not be tried at each stage).
+- What this does not show: the AI part is optional and has only one real takeover to test (XZ), so it has no detection rate. Third-party repository names are withheld (available privately to the judges on request).
 
 ## Quick start (60 seconds)
 
@@ -157,6 +167,16 @@ jobs:
 - **An alarm, not a lock.** Anyone with Write can edit the state issue (including its hidden line) or push a workflow of their own that does the same, and so can silence or fake this Action. It tells an honest maintainer that something changed; it does not stop anyone, and it is not evidence against someone who has Write. Keep the real protections (rulesets, environments) as the lock.
 - It speaks only about settings, never about who changed them (the audit log does that).
 
+## Browser extension (prototype)
+
+On GitHub's invite screen (`https://github.com/OWNER/REPO/invite_member`), when you choose a role, a small panel above the buttons shows what that role could do in that repository, in the words of the Ajar report: a seal (red "Not safe yet", orange "Not confirmed", and the other seals the site uses), one or two sentences, "Recommended now: <role>" and a link to the site. Write, Maintain and Triage come from Ajar's check; Read and Admin show the report's fixed sentence; Moderate (GitHub's new role) says Ajar doesn't model it yet and never gets a green seal. If the check fails, hits a limit, finds the repository private or leaves reads unconfirmed, the panel says so and suggests `ajar check OWNER/REPO`; it never says "safe" without a complete read.
+
+- **What it sends:** only the repository name (`OWNER/REPO`, from the address), to the Ajar server (`GET /api/check`, then `GET /api/job/<id>` until the answer is ready, the same calls as the site, with no cookies). One check per page; trying other roles does not ask again.
+- **What it does not do:** it reads nothing else from the page than the address and the selected role; it does not call GitHub's API; it has no `tabs`, `cookies` or `storage` permission and no access to any host except the Ajar server; it changes nothing on GitHub (it only adds the panel) and never clicks or submits for you; the server's words go into the page as text, never as markup.
+- **Limits:** organization repositories only (a personal account has another invite flow); public repositories only (the server reads public settings, so settings only an admin can read stay "not confirmed"); Moderate is not modeled; the recommendation is for the `prepare-release` intent, as on the site; "Full report" opens the site's start page, which does not take a repository from the link yet. If you reach the invite screen without a page load (GitHub navigates inside the page), reload it once.
+- **Load it** (Chrome, Chromium-based browsers): open `chrome://extensions`, turn on Developer mode, choose "Load unpacked" and select the `extension` folder. Nothing to build. `extension/lib/` holds unchanged copies of `web/site/js/{analysis,story,config,poll}.js`, so the words are the site's; a test fails if they differ.
+- **Status:** a prototype. It was run in Chromium 131 against a copy of the invite screen's structure and the live server; it has not been run on GitHub's own page by a signed-in maintainer.
+
 ## How it works
 
 Two parts, and only one uses AI:
@@ -180,7 +200,7 @@ Scorecard gives a repository an overall security score. Ajar answers a narrower 
 
 ## Honest limits
 
-- Unknown is the aim, not a guarantee: anything Ajar tried to read and could not is listed and treated as a risk. Some inputs are not read or not modeled at all (see "Not modeled" below), and for those Ajar can still answer "no" when the honest answer is "unknown". An outside review in 2026-12 tested 20 hypotheses of this kind; 12 were confirmed and corrected, and 3 more now answer "unknown" ([`docs/evidence/adversarial-review-2026-12.md`](https://github.com/ajar-dev/ajar/blob/main/docs/evidence/adversarial-review-2026-12.md)).
+- Unknown is the aim, not a guarantee: anything Ajar tried to read and could not is listed and treated as a risk. Some inputs are not read or not modeled at all (see "Not modeled" below), and for those Ajar can still answer "no" when the honest answer is "unknown". An outside review in 2026-12 tested 20 hypotheses of this kind; 11 were confirmed and corrected, 3 more now answer "unknown", and one fix (H12) was undone after a second look ([`docs/evidence/adversarial-review-2026-12.md`](https://github.com/ajar-dev/ajar/blob/main/docs/evidence/adversarial-review-2026-12.md)).
 - Ajar does not understand locks written as a script inside a workflow (for example, a step that checks who started the run). It only sees what GitHub itself enforces: rulesets, branch protection and environments.
 - On someone else's repository, without admin access, several reads come back as unknown (branch protection details, secret lists, Actions settings). The report marks them "needs admin to read".
 - With no token, GitHub allows 60 requests per hour. A small repository takes about 20; a large one can run out. Then the check does not stop: what it could not read is marked "API limit", stays unknown, and the report says how to read the rest (`gh auth login` or `GITHUB_TOKEN`).
@@ -196,7 +216,8 @@ Things Ajar does not read or does not calculate. An answer of "no" does not cove
 
 - OpenID Connect trust: a workflow of the role's own that mints a cloud token is not calculated, and the trust policy on the cloud side is not read.
 - Self-hosted runners: `runs-on` is not read, so code that runs on a persistent runner with its own credentials is not counted.
-- The repository's default permission for the workflow token: a workflow with no `permissions:` block is not counted as holding a write token.
+- The workflow token (`GITHUB_TOKEN`) is not counted as a credential, even with a write permission: it gives a job started by Write what Write already has. It is used in one place: where code chosen by a pull request author may run with a write token, triage's push, tag and release answers become "unknown". The repository's default permission for that token is not read: a workflow with no `permissions:` block is not counted as holding a write token.
+- Job `if:` conditions and `paths` filters: every trigger of a workflow is paired with every job in it, so Ajar can list an event that in practice does not run that job (for example a branch push next to a job with `if: startsWith(github.ref, 'refs/tags/')`). A push `branches` filter only picks which branch name is tested. The error goes toward "yes" or "unknown", never toward "no".
 - Existing branches: a push to a branch that already exists (including the default branch, through an unfiltered `on: push`) is not measured against creation rules; only new branches and tags are.
 - Workflows on branches other than the default branch, CODEOWNERS contents and Dependabot secrets.
 - Teams and apps on a classic push restriction, and what a person given a role could do through a team or app named as a ruleset bypass actor (the answer is "unknown", not a calculation).

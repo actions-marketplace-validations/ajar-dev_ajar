@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Invite a collaborator to acme-demo/widgets</title>
+<style>body{font:14px system-ui,sans-serif;margin:24px;max-width:760px}.d-flex{display:flex}.flex-auto{flex:auto}</style></head>
+<body>
+  <!-- A copy of the structure of GitHub's organization invite screen, captured 14/12/2026
+       (https://github.com/OWNER/REPO/invite_member?invitee_type=user&invitee_id=NNN). Text of the page is not GitHub's. -->
+  <main>
+    <h1>Invite <span>example-user</span> to <span>widgets</span></h1>
+    <form class="js-invite-form" action="/acme-demo/widgets/members" accept-charset="UTF-8" method="post">
+      <input type="hidden" name="authenticity_token" value="not-a-real-token">
+      <input type="hidden" name="invitee_id" value="12345">
+      <fieldset>
+        <legend>Choose a role</legend>
+        <div class="d-flex js-role-checkbox"><label class="d-flex flex-auto tmp-px-3 py-2 lh-condensed"><span class="tmp-mr-3"><input name="role" type="radio" value="pull" required></span><div><div class="d-flex flex-items-center"><span class="text-bold">Read</span></div><span class="f6 text-normal color-fg-muted">Recommended for non-code contributors who want to view or discuss your project</span></div></label></div>
+        <div class="d-flex js-role-checkbox"><label class="d-flex flex-auto tmp-px-3 py-2 lh-condensed"><span class="tmp-mr-3"><input name="role" type="radio" value="triage" required></span><div><div class="d-flex flex-items-center"><span class="text-bold">Triage</span></div><span class="f6 text-normal color-fg-muted">Recommended for contributors who need to proactively manage issues and pull requests without write access</span></div></label></div>
+        <div class="d-flex js-role-checkbox"><label class="d-flex flex-auto tmp-px-3 py-2 lh-condensed"><span class="tmp-mr-3"><input name="role" type="radio" value="moderate" required></span><div><div class="d-flex flex-items-center"><span class="text-bold">Moderate</span></div><span class="f6 text-normal color-fg-muted">Recommended for contributors who need to moderate discussions</span></div></label></div>
+        <div class="d-flex js-role-checkbox"><label class="d-flex flex-auto tmp-px-3 py-2 lh-condensed"><span class="tmp-mr-3"><input name="role" type="radio" value="push" required></span><div><div class="d-flex flex-items-center"><span class="text-bold">Write</span></div><span class="f6 text-normal color-fg-muted">Recommended for contributors who actively push to your project</span></div></label></div>
+        <div class="d-flex js-role-checkbox"><label class="d-flex flex-auto tmp-px-3 py-2 lh-condensed"><span class="tmp-mr-3"><input name="role" type="radio" value="maintain" required></span><div><div class="d-flex flex-items-center"><span class="text-bold">Maintain</span></div><span class="f6 text-normal color-fg-muted">Recommended for project managers who need to manage the repository without access to sensitive or destructive actions</span></div></label></div>
+        <div class="d-flex js-role-checkbox"><label class="d-flex flex-auto tmp-px-3 py-2 lh-condensed"><span class="tmp-mr-3"><input name="role" type="radio" value="admin" required></span><div><div class="d-flex flex-items-center"><span class="text-bold">Admin</span></div><span class="f6 text-normal color-fg-muted">Recommended for people who need full access to the project, including sensitive and destructive actions</span></div></label></div>
+      </fieldset>
+      <div class="form-actions">
+        <a class="btn" href="/acme-demo/widgets/settings/access">Cancel</a>
+        <button type="submit" class="btn btn-primary">Add selection</button>
+      </div>
+    </form>
+  </main>
+</body>
+</html>
