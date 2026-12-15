@@ -200,7 +200,7 @@ Scorecard gives a repository an overall security score. Ajar answers a narrower 
 
 ## Honest limits
 
-- Unknown is the aim, not a guarantee: anything Ajar tried to read and could not is listed and treated as a risk. Some inputs are not read or not modeled at all (see "Not modeled" below), and for those Ajar can still answer "no" when the honest answer is "unknown". An outside review in 2026-12 tested 20 hypotheses of this kind; 12 were confirmed and corrected, and 3 more now answer "unknown" ([`docs/evidence/adversarial-review-2026-12.md`](https://github.com/ajar-dev/ajar/blob/main/docs/evidence/adversarial-review-2026-12.md)).
+- Unknown is the aim, not a guarantee: anything Ajar tried to read and could not is listed and treated as a risk. Some inputs are not read or not modeled at all (see "Not modeled" below), and for those Ajar can still answer "no" when the honest answer is "unknown". An outside review in 2026-12 tested 20 hypotheses of this kind; 11 were confirmed and corrected, 3 more now answer "unknown", and one fix (H12) was undone after a second look ([`docs/evidence/adversarial-review-2026-12.md`](https://github.com/ajar-dev/ajar/blob/main/docs/evidence/adversarial-review-2026-12.md)).
 - Ajar does not understand locks written as a script inside a workflow (for example, a step that checks who started the run). It only sees what GitHub itself enforces: rulesets, branch protection and environments.
 - On someone else's repository, without admin access, several reads come back as unknown (branch protection details, secret lists, Actions settings). The report marks them "needs admin to read".
 - With no token, GitHub allows 60 requests per hour. A small repository takes about 20; a large one can run out. Then the check does not stop: what it could not read is marked "API limit", stays unknown, and the report says how to read the rest (`gh auth login` or `GITHUB_TOKEN`).
@@ -216,7 +216,8 @@ Things Ajar does not read or does not calculate. An answer of "no" does not cove
 
 - OpenID Connect trust: a workflow of the role's own that mints a cloud token is not calculated, and the trust policy on the cloud side is not read.
 - Self-hosted runners: `runs-on` is not read, so code that runs on a persistent runner with its own credentials is not counted.
-- The repository's default permission for the workflow token: a workflow with no `permissions:` block is not counted as holding a write token.
+- The workflow token (`GITHUB_TOKEN`) is not counted as a credential, even with a write permission: it gives a job started by Write what Write already has. It is used in one place: where code chosen by a pull request author may run with a write token, triage's push, tag and release answers become "unknown". The repository's default permission for that token is not read: a workflow with no `permissions:` block is not counted as holding a write token.
+- Job `if:` conditions and `paths` filters: every trigger of a workflow is paired with every job in it, so Ajar can list an event that in practice does not run that job (for example a branch push next to a job with `if: startsWith(github.ref, 'refs/tags/')`). A push `branches` filter only picks which branch name is tested. The error goes toward "yes" or "unknown", never toward "no".
 - Existing branches: a push to a branch that already exists (including the default branch, through an unfiltered `on: push`) is not measured against creation rules; only new branches and tags are.
 - Workflows on branches other than the default branch, CODEOWNERS contents and Dependabot secrets.
 - Teams and apps on a classic push restriction, and what a person given a role could do through a team or app named as a ruleset bypass actor (the answer is "unknown", not a calculation).

@@ -50,9 +50,12 @@ class H13BroadeningTests(unittest.TestCase):
 
     def test_h13_write_token_with_head_checkout_makes_push_constants_unknown(self):
         r = responses(workflow(ON_PRT, TOKEN_HEAD, WRITE_TOP))
-        for cap in TOKEN_CONSTANTS + ("read_repo_secrets",):
+        for cap in TOKEN_CONSTANTS:
             with self.subTest(cap):
                 self.assertEqual(status(r, "triage", cap), "unknown")
+        # H12 reexamined (2026-12-14): the write token alone is not a credential, so no secret is in reach.
+        self.assertEqual(status(r, "triage", "read_repo_secrets"), "no")
+        self.assertEqual(status(r, "triage", "run_credentialed_workflow"), "no")
         self.assertEqual(status(r, "triage", "overwrite_repo_secrets"), "no")
         self.assertEqual(status(r, "triage", "merge_prs"), "no")
 

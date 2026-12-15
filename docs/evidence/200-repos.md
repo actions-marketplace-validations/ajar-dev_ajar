@@ -80,18 +80,20 @@ python3 docs/evidence/fresh_sample.py --n 50 --seed 20261214
 - Needs a login (`gh auth login`) or `GITHUB_TOKEN`, and `ajar-cli` installed (or a checkout). Read-only: every request is a GET. Nothing is written to disk.
 - It draws the same four star bands (`--n` is split evenly), screens candidates for a release workflow with the same fixed signals, runs `ajar check --json` on each one and counts the role Write. A check that fails counts as `not_confirmed`, and the failures are printed.
 - Names are printed only if you pass `--show-names`, to your own terminal. By default it prints the SHA-256 of the sorted list of names (same format as above), so two people can confirm they drew the same repositories without sharing names.
-- Cost: about 23 core API calls per repository for the check (29/11: mean 22.8; 2026-12-14: 17.6), plus one per screened candidate, plus about 160 search calls (paced to the search limit; the upper star bands are listed in full). With a login, 50 repositories took 983 core calls and 23 minutes. When a limit is reached the script waits for the reset and goes on. Without any token it refuses to start (60 calls per hour is not enough).
-- The same seed gives the same drawing only if GitHub's search index is unchanged (stars and push dates move), so a seed alone does not reproduce a past sample; the printed hash is how you tell.
+- Cost: about 23 core API calls per repository for the check (29/11: mean 22.8; 2026-12-15: 19.0), plus one per screened candidate, plus about 160 search calls (paced to the search limit; the upper star bands are listed in full). With a login, 50 repositories took 1,066 core calls and 25 minutes. When a limit is reached the script waits for the reset and goes on. Without any token it refuses to start (60 calls per hour is not enough).
+- The same seed gives the same drawing only on the same UTC day (creation days are drawn up to yesterday) and only if GitHub's search index is unchanged (stars and push dates move), so a seed alone does not reproduce a past sample; the printed hash is how you tell.
 
-Our own run, as it came out ([`fresh-sample-2026-12-14.txt`](fresh-sample-2026-12-14.txt)): date 2026-12-14, seed `20261214`, `--n 50` (13, 13, 12 and 12 per band), ajar-cli 0.2.0, ordinary read-only token, 8,589 candidates, 104 screened, 50 in the sample, 0 read failures.
+Our own run, as it came out ([`fresh-sample-2026-12-15.txt`](fresh-sample-2026-12-15.txt)): date 2026-12-15 (UTC), seed `20261214`, `--n 50` (13, 13, 12 and 12 per band), ajar-cli 0.2.0, ordinary read-only token, 8,588 candidates, 117 screened, 50 in the sample, 0 read failures.
 
-| What Write could do without approval | 2026-12-14, 50 repositories | 2026-11-29, 200 repositories |
+| What Write could do without approval | 2026-12-15, 50 repositories | 2026-11-29, 200 repositories |
 |---|---|---|
-| Publish a GitHub Release | 49 of 50 (98.0%) | 197 of 200 (98.5%) |
-| Reach a secret or credential | 47 of 50 (94.0%) | 156 of 200 (78.0%) |
-| Push straight to the default branch | 17 of 50 (34.0%) | 71 of 200 (35.5%) |
+| Publish a GitHub Release | 50 of 50 (100%) | 197 of 200 (98.5%) |
+| Reach a secret or credential | 40 of 50 (80.0%) | 156 of 200 (78.0%) |
+| Push straight to the default branch | 20 of 50 (40.0%) | 71 of 200 (35.5%) |
 
-Release and direct push are close to the first run. Credential is not: 94% against 78%, and 3 of 50 "not confirmed" against 44 of 200. With 50 repositories one standard error is about 6 points, and 94% is about 16 points from 78%. We have not found the cause: it could be the sample, a different day, a different token or changes in Ajar since 29/11 (the version number is the same, 0.2.0). It is reported as measured; the 29/11 numbers stay as published.
+With 50 repositories one standard error is about 6 points, so all three are within that of the 200-repository run.
+
+The first run of this script, on 2026-12-14, gave 47 of 50 (94%) for credentials. That run counted the workflow token (`GITHUB_TOKEN`) with a write permission as a credential, by a rule added on 2026-12-12 and undone on 2026-12-14 ([adversarial-review-2026-12.md](adversarial-review-2026-12.md), H12). Its output stays in the history of this folder. The seed was the same, but the run above started after midnight UTC, so the drawing of creation days changed and the sample is a different one (the name hashes differ). On this same sample, the code with that rule gave 43 of 50 (86%) with one read failure, against 40 of 50 without it: the rule accounted for 3 or 4 of the 50, and the rest of the gap to 94% is the other sample.
 
 ## What this does and does not show
 
