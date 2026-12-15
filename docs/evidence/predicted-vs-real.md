@@ -24,6 +24,8 @@ Raw data: [`predicted-vs-real.csv`](predicted-vs-real.csv), one row per action t
 
 Of the 88 rows that could be decided, 85 matched at test time. That is 85 of 88, not 100%.
 
+The "13 → 6" in the main README comes from the CSV: rows with `role` = write and `primary_action` = yes are 17 per stage; 2 per stage are `not_tested`, so the second account tried 15. Without protection `real_outcome` is `allowed` in 13 (denied in 2); with protection it is `allowed` in 6 (denied in 9).
+
 ## The 3 mismatches (found by the test, fixed afterwards)
 
 - Write and maintain, read a repository secret from a new workflow, with protection: predicted "needs approval", real "denied". The secret lives in an environment that only accepts the default branch and version tags, and the role can create neither without approval, so the job never got to ask for approval. Ajar now recognizes an environment the role cannot deploy to.

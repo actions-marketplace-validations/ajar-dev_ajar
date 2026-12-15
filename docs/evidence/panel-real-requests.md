@@ -27,7 +27,7 @@ Two rounds were run with the same panel, the same frozen instructions and the sa
   - move off the public channel: 7 (2)
   - third party pressure on the maintainer: 2 (2)
   - repeated insistence: 1 (1)
-- Cost: US$ 5.88 for both rounds (US$ 1.57 and US$ 4.31).
+- Cost: US$ 5.88 for both rounds (US$ 1.57 and US$ 4.31): about 4 cents per request (US$ 5.88 / 150 = US$ 0.039), for the 3 AIs together.
 
 ## Round 1: 40 messages
 

@@ -41,6 +41,8 @@ Documentation = "https://github.com/ajar-dev/ajar/blob/main/docs/json-output.md"
 ai = ["anthropic>=2.6"]
 # Only for the web server (python -m ajar.server).
 server = ["fastapi>=0.110", "uvicorn>=0.29"]
+# Only to run the server tests (Starlette's TestClient needs httpx2): pip install -e ".[server,test]"
+test = ["httpx2>=2"]
 
 # The name of the command lives only here. To rename it, change the key below.
 [project.scripts]
