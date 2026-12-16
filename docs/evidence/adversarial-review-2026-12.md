@@ -66,7 +66,7 @@ The second review pass (of the diff) raised points that were real but outside th
 - The recorded demo outputs, the site's saved reports and `ajar demo` are byte-identical to before. New reads happen only where they decide an answer, and a recording that lacks the new key keeps the old answer.
 - The published evidence (the predicted-vs-real tables and the 200-repository totals) was not regenerated.
 - Whether the 200-repository totals changed with this review, checked on 2026-12-14. This page never measured it; it only said the totals were not regenerated. Measured now from the saved reads, with no new request to GitHub: Run through the 2026-12-12 code, the 200 saved reads give the same totals (197, 71 and 156 of 200, every repository the same as on 29/11). That does not show the totals were unaffected: a saved read keeps each workflow as Ajar's parser read it on 29/11, so a change in the parser (H12's write scope, H13's head checkout, H15's dynamic secret names) cannot show up in it. Only a new read could tell, and none of the 200 was read again. The fresh sample of 2026-12-14 was a new read, and there H12 did change the totals (see 200-repos.md, "Check it with your own sample").
-- The 282-mutation analysis was not rerun for this change.
+- The 282-mutation analysis was not rerun for this change (it was redone on 2026-12-15: 288 mutations; see docs/evidence/README.md).
 
 ## Cost
 

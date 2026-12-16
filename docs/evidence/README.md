@@ -30,5 +30,5 @@ How to read the levels:
 
 - Ajar aims to answer "unknown" whenever it could not read something, and what it tried to read and could not is never counted as safe. That is a goal, not a guarantee. "Not confirmed" is a result, and the 200-repository totals are lower bounds for that reason. Some inputs are not read at all; an outside review of 2026-12 listed them and the answers that were wrong ([adversarial-review-2026-12.md](adversarial-review-2026-12.md)); the remaining ones are under "Not modeled" in the main README.
 - The second-account tests ran against two repositories we control, with fake secrets and workflows that publish nothing. Ajar does not read the CODEOWNERS file; only the ruleset parameter.
-- The 200 repositories are only those with a release workflow, on one day (2026-11-29).
+- The three samples (200 on 2026-11-29; 50 and 200 on 2026-12-15) are only repositories with a release workflow.
 - The panel's agreement is not proof that the panel is right.

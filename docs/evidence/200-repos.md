@@ -71,7 +71,7 @@ The repository names are withheld so that this page does not publish the weak po
 
 ## Check it with your own sample
 
-The 200 names are withheld, so you cannot rerun exactly these 200. You can draw a new sample with the same criteria and compare the totals. [`fresh_sample.py`](fresh_sample.py) does the whole method and prints only totals, in the same definitions as `200_repos_totals.py`.
+The 200 names are withheld, so you cannot rerun exactly these 200. You can draw a new sample with the same criteria and compare the totals. [`fresh_sample.py`](fresh_sample.py) does the whole method and prints the totals in the same definitions as `200_repos_totals.py`. With `--show-names` it also prints each sampled repository and its three answers, to the terminal of whoever runs it only (nothing is written to disk).
 
 ```
 python3 docs/evidence/fresh_sample.py --n 50 --seed 20261214

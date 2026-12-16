@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Draws a NEW random sample of public GitHub repositories with the criteria of the 200-repository
-measurement (docs/evidence/200-repos.md), reads each one with `ajar check` (read-only), and prints only totals.
+measurement (docs/evidence/200-repos.md), reads each one with `ajar check` (read-only), and prints the totals (with --show-names, also each sampled repository and its three answers, on the terminal of whoever runs it only).
 
     python3 docs/evidence/fresh_sample.py --n 50 --seed 20261214
     python3 docs/evidence/fresh_sample.py --n 50 --seed 20261214 --show-names   # also prints the names, to your terminal only
