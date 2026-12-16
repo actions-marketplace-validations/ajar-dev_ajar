@@ -240,7 +240,7 @@ python3 docs/evidence/predicted_vs_real_summary.py          # recount predicted 
 python3 docs/evidence/panel_cases_summary.py                # recount the saved panel answers
 ```
 
-With `.[server,test]` all 859 tests run; without it 79 (the server's) are skipped.
+With `.[server,test]` the whole suite runs; without it the server's 79 tests are skipped.
 
 ## Built with
 

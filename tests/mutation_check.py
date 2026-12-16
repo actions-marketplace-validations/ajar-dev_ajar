@@ -29,7 +29,8 @@ MUTATIONS = [
     ("comentário conta como secret", PARSE, 'if line.lstrip().startswith("#"):', 'if False:'),
     ("0 aprovações conta como proteção", CAP, "elif approvals < 1:", "elif approvals < 0:"),
     ("aprovação antiga conta como proteção", CAP,
-     'elif params.get("dismiss_stale_reviews_on_push") or params.get("require_last_push_approval"):', "elif True:"),
+     'elif params.get("require_last_push_approval"):\n            evidence.append(api_ev(info["rules_endpoint"], f"rule requires {approvals} approval(s) and revalidates',
+     'elif True:\n            evidence.append(api_ev(info["rules_endpoint"], f"rule requires {approvals} approval(s) and revalidates'),
     ("merge sem aprovação ignora o push direto", CAP,
      'if push_status == "yes":\n        return "yes", evidence, ["a direct push',
      'if False:\n        return "yes", evidence, ["a direct push'),
@@ -264,9 +265,9 @@ MUTATIONS = [
      '    if "?" in path:\n        raise WriteRefused(f"refused: /{path} has a query; no write Ajar sends has one")\n'
      '    rest = path[len(prefix):]\n',
      '    rest = path[len(prefix):].split("?")[0]\n'),
-    ("apply: falha no meio não para", APPLY, '            persist(record)\n            return record\n        if not _expected_response',
-     '            persist(record)\n            continue\n        if not _expected_response'),
-    ("apply: desfazer só gravado no fim", APPLY, 'record["actions"].append(_action_for(step, result))\n        persist(record)',
+    ("apply: falha no meio não para", APPLY, '                persist(record)\n                return record\n            if not _expected_response',
+     '                persist(record)\n                continue\n            if not _expected_response'),
+    ("apply: desfazer só gravado no fim", APPLY, 'record["actions"].append(_action_for(step, result))\n            persist(record)',
      'record["actions"].append(_action_for(step, result))'),
     ("apply: ruleset igual não é pulado", APPLY, "if same_ruleset_settings(detail.data, body):", "if False:"),
     ("apply: ruleset do Ajar existente é duplicado", APPLY,
@@ -276,7 +277,9 @@ MUTATIONS = [
      "body = environment_body(None)\n    body.update(reviewers=reviewers +"),
     ("apply: ruleset ilegível é escrito mesmo assim", APPLY, 'if snapshot.get("rulesets") is None:\n        return None, "rulesets could not',
      'if False:\n        return None, "rulesets could not'),
-    ("undo: apaga ambiente com secrets", APPLY, "if count is None or count > 0:", "if False:"),
+    ("undo: apaga ambiente com secrets", APPLY,
+     '        if count is None:\n            reasons.append(f"may hold {noun} (they could not be listed)")\n        elif count > 0:',
+     '        if False:\n            reasons.append(f"may hold {noun} (they could not be listed)")\n        elif False:'),
     ("undo: apaga ruleset renomeado", APPLY, 'if detail.get("name") != action["name"]:', "if False:"),
     ("undo: aceita ruleset que o Ajar não criaria", APPLY,
      'if action["type"] == "ruleset" and not str(action.get("name", "")).startswith(PREFIX):', "if False:"),
@@ -303,10 +306,10 @@ MUTATIONS = [
      "if not listed.ok or not isinstance(listed.data, dict):\n            return None, (f'environment",
      "if False:\n            return None, (f'environment"),
     ("apply: falha numa regra do ambiente não para", APPLY,
-     "                persist(record)\n                return record\n            data =",
-     "                persist(record)\n                continue\n            data ="),
+     "                    persist(record)\n                    return record\n                data =",
+     "                    persist(record)\n                    continue\n                data ="),
     ("undo: regras somem de ambiente que fica", APPLY,
-     'if action["environment_change"] == "created":\n                continue', 'if False:\n                continue'),
+     'if action["environment_change"] == "created":\n            return None', 'if False:\n            return None'),
     ("undo: apaga regra alterada pelo mantenedor", APPLY,
      'if policy.get("name") != action["name"] or (policy.get("type") or "branch") != action["policy_type"]:',
      "if False:"),
@@ -351,7 +354,8 @@ MUTATIONS = [
     ("check: regra simulada da branch some com as regras não lidas", REC,
      'if "default_branch_ruleset" in ids and (rulesets is None', 'if False and (rulesets is None'),
     ("check: aprovação ignora a regra simulada", CAP,
-     '    simulated = _simulated_branch_rule(snapshot, role)\n    if simulated:\n        return "no", [simulated], []\n'
+     '    simulated = _simulated_branch_rule(snapshot, role)\n    if simulated:\n        doubt = _actions_approval_doubt(snapshot)\n'
+     '        if doubt:\n            return "unknown", [doubt, simulated], []\n        return "no", [simulated], []\n'
      '    push_status', "    push_status"),
     ("plano: texto do 403 de plano ignorado", API,
      'return result.status == 403 and bool(_PLAN_TEXT.search(result.error or ""))', "return False"),
@@ -562,8 +566,8 @@ MUTATIONS = [
 # which runs only with FastAPI (.venv), the whole site and app.py). The copy has none of the files that stay out
 # of the public copy (CLAUDE.md, results/, docs/deploy.md, docs/publishing.md, web/prototypes/), so a run here
 # measures the same suite the public repository will have.
-COPY_DIRS = ("ajar", "tests", "docs", "data", "tools", "web/site", "extension")
-COPY_FILES = ("pyproject.toml", "README.md", "app.py")
+COPY_DIRS = ("ajar", "tests", "docs", "data", "tools", "web/site", "extension", "action", "examples")
+COPY_FILES = ("pyproject.toml", "README.md", "app.py", "action.yml", "CHANGELOG.md")
 PRIVATE_DOCS = ("deploy.md", "publishing.md")
 
 

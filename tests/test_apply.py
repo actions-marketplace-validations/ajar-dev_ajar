@@ -48,6 +48,7 @@ class FakeGitHub:
         self.writes, self.reads = [], []
         self.fail = fail or (lambda method, path, count: False)
         self.interrupt_at = interrupt_at
+        self.before_write = None    # called with (number of this write, 1-based) before GitHub handles it
         self.next_id = 100
 
     # --- helpers that tests use to set up a starting state
@@ -203,6 +204,8 @@ class FakeGitHub:
             return subprocess.CompletedProcess(command, 0, json.dumps(body), "")
         body = json.loads(kwargs["input"]) if "--input" in command else None
         self.writes.append((method, path, body))
+        if self.before_write:
+            self.before_write(len(self.writes))
         if self.interrupt_at is not None and len(self.writes) == self.interrupt_at:
             raise KeyboardInterrupt
         if self.fail(method, path, len(self.writes)):
@@ -550,6 +553,23 @@ class FailureTests(Isolated):
         record = json.loads(newest_undo().read_text())
         self.assertEqual([a["name"] for a in record["actions"]], [ap.NAME_DEFAULT_BRANCH, ap.NAME_TAGS])
         self.assertTrue(all(isinstance(a["ruleset_id"], int) for a in record["actions"]))
+
+    def test_undo_file_on_disk_holds_every_change_already_made_when_the_next_call_starts(self):
+        # Any crash (kill, power loss, an unexpected exception) between two calls leaves only what is on disk, so
+        # at the start of each write the file must already list every change made before it, not only on Ctrl-C.
+        fake = FakeGitHub()
+        on_disk = []    # (write number, actions in the undo file at the start of that write)
+
+        def look(number):
+            path = newest_undo()
+            on_disk.append((number, len(json.loads(path.read_text())["actions"]) if path else 0))
+
+        fake.before_write = look
+        code, _, _, _ = run(["apply", SANDBOX], fake, [CONFIRM])
+        self.assertEqual(code, 0)
+        self.assertGreaterEqual(len(on_disk), 3)
+        self.assertEqual(dict(on_disk)[3], 2, "at the 3rd write, the 2 earlier ones are already in the undo file")
+        self.assertEqual(on_disk, [(n, n - 1) for n, _ in on_disk], "one action per write already made")
 
     def test_undo_file_is_private_and_outside_the_repository(self):
         run(["apply", SANDBOX], FakeGitHub(), [CONFIRM])
