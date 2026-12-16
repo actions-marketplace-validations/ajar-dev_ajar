@@ -71,7 +71,7 @@ The repository names are withheld so that this page does not publish the weak po
 
 ## Check it with your own sample
 
-The 200 names are withheld, so you cannot rerun exactly these 200. You can draw a new sample with the same criteria and compare the totals. [`fresh_sample.py`](fresh_sample.py) does the whole method and prints only totals, in the same definitions as `200_repos_totals.py`.
+The 200 names are withheld, so you cannot rerun exactly these 200. You can draw a new sample with the same criteria and compare the totals. [`fresh_sample.py`](fresh_sample.py) does the whole method and prints the totals in the same definitions as `200_repos_totals.py`. With `--show-names` it also prints each sampled repository and its three answers, to the terminal of whoever runs it only (nothing is written to disk).
 
 ```
 python3 docs/evidence/fresh_sample.py --n 50 --seed 20261214
@@ -83,7 +83,7 @@ python3 docs/evidence/fresh_sample.py --n 50 --seed 20261214
 - Cost: about 23 core API calls per repository for the check (29/11: mean 22.8; 2026-12-15: 19.0), plus one per screened candidate, plus about 160 search calls (paced to the search limit; the upper star bands are listed in full). With a login, 50 repositories took 1,066 core calls and 25 minutes. When a limit is reached the script waits for the reset and goes on. Without any token it refuses to start (60 calls per hour is not enough).
 - The same seed gives the same drawing only on the same UTC day (creation days are drawn up to yesterday) and only if GitHub's search index is unchanged (stars and push dates move), so a seed alone does not reproduce a past sample; the printed hash is how you tell.
 
-Our own run, as it came out ([`fresh-sample-2026-12-15.txt`](fresh-sample-2026-12-15.txt)): date 2026-12-15 (UTC), seed `20261214`, `--n 50` (13, 13, 12 and 12 per band), ajar-cli 0.2.0, ordinary read-only token, 8,588 candidates, 117 screened, 50 in the sample, 0 read failures.
+Our own run, as it came out ([`fresh-sample-2026-12-15.txt`](fresh-sample-2026-12-15.txt)): date 2026-12-15 (UTC), seed `20261214`, `--n 50` (13, 13, 12 and 12 per band), ajar-cli 0.2.0 (the code already had H12 undone, as in commit 43d8553; the version number changed to 0.2.1 only afterwards, in fd8ee30), ordinary read-only token, 8,588 candidates, 117 screened, 50 in the sample, 0 read failures.
 
 | What Write could do without approval | 2026-12-15, 50 repositories | 2026-12-15, 200 repositories (second sample) | 2026-11-29, 200 repositories |
 |---|---|---|---|

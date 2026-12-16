@@ -11,7 +11,7 @@ Before an open source maintainer gives someone access, Ajar shows what each GitH
 - 156 of 200 randomly sampled public repositories that release with GitHub Actions: giving someone Write there would also let them use the project's stored credentials (secrets or cloud login) with no approval step.
 - A maintainer acted on an Ajar finding: Home-Mandate, https://github.com/home-mandate/spec/pull/148 (merged 11 Nov 2026).
 - 204 of 212 of Ajar's predictions matched what GitHub actually let a second account do, on two test repositories.
-- 13 → 6: on real GitHub, Write could do 13 of the 17 actions in the test before `ajar apply` and 6 after (2 of the 17 could not be tried at each stage).
+- 13 → 6: on the first test repository, a second account with Write tried 15 actions on real GitHub: 13 worked before `ajar apply` and 6 after (the other 2 of the 17 actions in the test could not be tried; how it is counted from the CSV: [`predicted-vs-real.md`](https://github.com/ajar-dev/ajar/blob/main/docs/evidence/predicted-vs-real.md)).
 - What this does not show: the AI part is optional and has only one real takeover to test (XZ), so it has no detection rate. Third-party repository names are withheld (available privately to the judges on request).
 
 ## Quick start (60 seconds)
@@ -53,7 +53,7 @@ In 2024, a backdoor was found in XZ Utils, a small compression library used by m
 - Reads the conversation where someone asks for access and points out patterns seen in past takeovers (urgency, pile-on pressure, asking for release rights with no history). It talks about the request, never about who wrote it.
 - Changes nothing on its own. `ajar apply` can add the recommended protections, but only after the maintainer reads the plan and types an exact confirmation, and every apply can be undone. The maintainer decides.
 
-Real output on one of the demo repositories, where a release workflow uses a publishing secret:
+Real output on one of the demo repositories, where a release workflow uses a publishing secret. It was run with a login that can read admin-only settings, which is what a maintainer sees on their own repository:
 
 ```
 $ ajar check ajar-dev/demo-autorelease
@@ -84,6 +84,8 @@ Evidence for each line (file:line, endpoints, docs) and the full report: add --d
 ```
 
 In plain words: give triage now; give write only after the secret sits behind an environment that needs a reviewer's approval.
+
+Without a login, `ajar check` on the same demo cannot read what only an admin can read: it lists 4 items under COULD NOT READ ("4 need admin to read (no login was used)"), marks "swapping release assets" as "unknown (needs admin to read)", and says that moving to write also needs the repository and organization secret names to be read. It still recommends triage now. This is on purpose: "unknown" never counts as safe.
 
 ## Install
 
@@ -116,7 +118,7 @@ ajar review https://github.com/OWNER/REPO/issues/123   # analysis of the access 
 ajar review request.txt                                # or a text file, or - for stdin
 ```
 
-`review` without `--live` only replays recorded answers and sends nothing. With `--live` it calls Claude, which needs your own API key in `~/.config/genhacks/env` as `GENHACKS_ANTHROPIC_KEY=...` (chmod 600). Output format: `docs/review-output.md`.
+`review` without `--live` only replays recorded answers and sends nothing. Those exist only for the XZ cases in `data/cases/` of a clone of this repository (they are not in the PyPI package), for example `ajar review data/cases/xz-2022-java-thread.txt`. For any other text, `review` works only with `--live`, which calls Claude and needs your own API key in `~/.config/genhacks/env` as `GENHACKS_ANTHROPIC_KEY=...` (chmod 600). Output format: `docs/review-output.md`.
 
 ## Apply with approval
 
@@ -173,9 +175,9 @@ On GitHub's invite screen (`https://github.com/OWNER/REPO/invite_member`), when 
 
 - **What it sends:** only the repository name (`OWNER/REPO`, from the address), to the Ajar server (`GET /api/check`, then `GET /api/job/<id>` until the answer is ready, the same calls as the site, with no cookies). One check per page; trying other roles does not ask again.
 - **What it does not do:** it reads nothing else from the page than the address and the selected role; it does not call GitHub's API; it has no `tabs`, `cookies` or `storage` permission and no access to any host except the Ajar server; it changes nothing on GitHub (it only adds the panel) and never clicks or submits for you; the server's words go into the page as text, never as markup.
-- **Limits:** organization repositories only (a personal account has another invite flow); public repositories only (the server reads public settings, so settings only an admin can read stay "not confirmed"); Moderate is not modeled; the recommendation is for the `prepare-release` intent, as on the site; "Full report" opens the site's start page, which does not take a repository from the link yet. If you reach the invite screen without a page load (GitHub navigates inside the page), reload it once.
+- **Limits:** organization repositories only (a personal account has another invite flow); public repositories only (on the two demo repositories, `ajar-dev/demo-autorelease` and `ajar-dev/demo-manual-release`, the server has a read-only token that also sees admin settings; on any other public repository it reads only what is public, so settings only an admin can read stay "not confirmed"); Moderate is not modeled; the recommendation is for the `prepare-release` intent, as on the site; "Full report" opens the site's start page, which does not take a repository from the link yet. If you reach the invite screen without a page load (GitHub navigates inside the page), reload it once.
 - **Load it** (Chrome, Chromium-based browsers): open `chrome://extensions`, turn on Developer mode, choose "Load unpacked" and select the `extension` folder. Nothing to build. `extension/lib/` holds unchanged copies of `web/site/js/{analysis,story,config,poll}.js`, so the words are the site's; a test fails if they differ.
-- **Status:** a prototype. It was run in Chromium 131 against a copy of the invite screen's structure and the live server; it has not been run on GitHub's own page by a signed-in maintainer.
+- **Status:** a prototype. It was run in Chromium 131 against a copy of the invite screen's structure and the live server. On 2026-12-14 it was also run on GitHub itself, signed in as an organization administrator, on the invite screen of `ajar-dev/demo-autorelease`: Write showed "Not safe yet" and Triage "No secret reached"; no invitation was sent.
 
 ## How it works
 
@@ -200,10 +202,10 @@ Scorecard gives a repository an overall security score. Ajar answers a narrower 
 
 ## Honest limits
 
-- Unknown is the aim, not a guarantee: anything Ajar tried to read and could not is listed and treated as a risk. Some inputs are not read or not modeled at all (see "Not modeled" below), and for those Ajar can still answer "no" when the honest answer is "unknown". An outside review in 2026-12 tested 20 hypotheses of this kind; 11 were confirmed and corrected, 3 more now answer "unknown", and one fix (H12) was undone after a second look ([`docs/evidence/adversarial-review-2026-12.md`](https://github.com/ajar-dev/ajar/blob/main/docs/evidence/adversarial-review-2026-12.md)).
+- Ajar aims to answer "unknown" whenever it could not read something. That is a goal, not a guarantee: anything Ajar tried to read and could not is listed and treated as a risk. Some inputs are not read or not modeled at all (see "Not modeled" below), and for those Ajar can still answer "no" when the honest answer is "unknown". An outside review in 2026-12 tested 20 hypotheses of this kind; 11 were confirmed and corrected, 3 more now answer "unknown", and one fix (H12) was undone after a second look ([`docs/evidence/adversarial-review-2026-12.md`](https://github.com/ajar-dev/ajar/blob/main/docs/evidence/adversarial-review-2026-12.md)).
 - Ajar does not understand locks written as a script inside a workflow (for example, a step that checks who started the run). It only sees what GitHub itself enforces: rulesets, branch protection and environments.
 - On someone else's repository, without admin access, several reads come back as unknown (branch protection details, secret lists, Actions settings). The report marks them "needs admin to read".
-- With no token, GitHub allows 60 requests per hour. A small repository takes about 20; a large one can run out. Then the check does not stop: what it could not read is marked "API limit", stays unknown, and the report says how to read the rest (`gh auth login` or `GITHUB_TOKEN`).
+- With no token, GitHub allows 60 requests per hour. Checking one of the demo repositories takes about 15 (measured on 2026-12-15: 15 and 14), so about 4 checks fit in an hour; a large repository can need more than 40 and run out. Then the check does not stop: what it could not read is marked "API limit", stays unknown, and the report says how to read the rest (`gh auth login` or `GITHUB_TOKEN`).
 - Read and admin are not calculated. The report covers triage, write and maintain; admin is a fixed line.
 - The file check is experimental and was tested on 8 files only.
 - It is not a vulnerability scanner. It looks at access and configuration, not at the code.
@@ -231,11 +233,14 @@ What the claims rest on, with the data and a command for each, is in [`docs/evid
 From a copy of this repository:
 
 ```
+pip install -e ".[server,test]"                             # once: the extras the server tests need
 python3 -m unittest discover -s tests -t .                  # the test suite, no network
 python3 docs/evidence/200_repos_totals.py --check           # recompute the 200-repository totals from the CSV
 python3 docs/evidence/predicted_vs_real_summary.py          # recount predicted vs real
 python3 docs/evidence/panel_cases_summary.py                # recount the saved panel answers
 ```
+
+With `.[server,test]` the whole suite runs; without it the server's 79 tests are skipped.
 
 ## Built with
 
